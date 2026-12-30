@@ -5,6 +5,7 @@ on:
     paths: ['app/**', 'editor/**', 'examples/**', 'mcp/**', 'skills/**', 'src/**', 'package.json', '.github/workflows/windows.yml']
   push:
     tags: ['v*']
+    branches: ['claude/project-thread-ign6mo'] # for now, while the installer is being tried
   workflow_dispatch:
 permissions:
   contents: read
