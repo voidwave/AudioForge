@@ -55,7 +55,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (e.key === ' ' && e.target.matches?.('button')) e.preventDefault(); }); // Space always plays, also when a button was pressed last
 
 // Sizes
-wireTracks(); phone.addEventListener('change', () => { shut(); if (R) { view.auto = true; rebuild(); drawScreen(); } });
+wireTracks(); phone.addEventListener('change', () => { shut(); if (R) { view.auto = true; view.pps = 0; rebuild(); drawScreen(); } });
 new ResizeObserver(() => { if (mode !== 'layers') drawScreen(); if (choices.length && mode === 'refine') drawVersions(); }).observe($('view')); document.fonts?.ready.then(() => { if (R) { for (const c of document.querySelectorAll('canvas.lane')) c.last = null; showValues(); drawScreen(); } });
 
 async function start(hot) {

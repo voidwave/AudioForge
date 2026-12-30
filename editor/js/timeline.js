@@ -1,6 +1,6 @@
 // ---------- tracks: every layer is a clip on one time ruler
 let tool = 'move', scroll = 0, renders = 0; // renders counts finished renders, so a lane knows when its waveform is new
-const view = { pps: 0, fit: 1, total: 1, auto: true }; // pixels per second now and when every clip fits, seconds to scroll through, and whether it keeps fitting itself
+const view = { pps: 0, fit: 1, total: 1, auto: true, fresh: 0 }; // pixels per second now and when all is shown, seconds to scroll through, whether it keeps fitting itself, and since which render the sound is new
 const folded = new Set(), curvesShown = new Map(); // folded parts, and per layer whether its curves are listed
 const headWidth = () => (phone.matches ? 112 : 330), laneWidth = () => $('tl').clientWidth - headWidth();
 const LEAD = 9, atX = (t) => LEAD + t * view.pps - scroll, timeAt = (x) => (x + scroll - LEAD) / view.pps; // a little room before 0, so clips that start there can be held
@@ -55,10 +55,11 @@ const zoomRange = () => { const w = Math.max(50, laneWidth() - LEAD), low = w / 
 /** Works out how long the tracks are and, until the person zooms, fits them to the window. */
 function measureView() {
   const full = laneWidth(), w = full - LEAD; if (w <= 0) return; $('tl').style.setProperty('--lw', `${full}px`); const M = heard().master, D = M.duration > 0 ? M.duration : 0, last = M.loop ? D : Math.max(D, 0.02, ...R.layers.map((l) => clipOf(l.id).to));
-  const span = last * (M.loop ? 1.03 : 1.1), all = M.loop ? span : Math.max(span, stale && !sound ? 0 : (sound?.duration ?? 0) * 1.02);
+  const room = last * (M.loop ? 1.03 : 1.1), all = M.loop ? room : Math.max(room, (sound?.duration ?? 0) * 1.02), span = phone.matches ? room : Math.min(all, last * 2); // a wide window also shows the echo after the last clip
   if (held && view.pps) view.total = Math.max(view.total, all);
   else {
-    view.total = all; view.fit = w / span; if (!view.pps || (view.auto && (last * 1.01 * view.pps > w || last * view.pps < w * 0.5))) view.pps = view.fit;
+    view.total = all; view.fit = w / span; if (!view.pps || view.fresh !== null || (view.auto && (last * 1.01 * view.pps > w || span * view.pps < w * 0.6))) view.pps = view.fit;
+    if (sound && !stale && renders > view.fresh) view.fresh = null; // its length is known now
     const [a, b] = zoomRange(); view.pps = clamp(view.pps, a, b);
   }
   widen(); scroll = $('tl').scrollLeft; showZoom(); showHead(position(), true);
@@ -67,12 +68,13 @@ const widen = () => { $('tlin').style.width = `${headWidth() + Math.max(laneWidt
 function showZoom() { const [a, b] = zoomRange(), u = Math.log(view.pps / a) / Math.log(b / a); $('zoom').value = u; $('zoom').style.setProperty('--p', clamp(u, 0, 1)); $('snapText').textContent = `Snap ${showTime(gridStep() / 10)}`; }
 /** Zooms so that the time under x, in pixels from the left of the lanes, stays where it is. */
 function zoomTo(pps, x = laneWidth() / 2) {
+  view.fresh = null;
   const [a, b] = zoomRange(), t = timeAt(x); view.pps = clamp(pps, a, b); view.auto = Math.abs(view.pps / view.fit - 1) < 0.03; widen();
   $('tl').scrollLeft = scroll = Math.max(0, LEAD + t * view.pps - x); scroll = $('tl').scrollLeft; showZoom(); showHead(position(), true); paintLanes();
 }
 const zoomFit = () => { view.auto = true; view.pps = 0; measureView(); $('tl').scrollLeft = scroll = 0; paintLanes(); };
 /** A sound was opened: show all of it, with one curve listed so people see that curves exist. */
-function freshView() { view.pps = 0; view.auto = true; revealed = sel; folded.clear(); curvesShown.clear(); eqPicks.clear(); const l = R.layers.find((x) => isCurve(x.params.freq)) ?? R.layers.find((x) => curvesOf(x.id).length); if (l) curvesShown.set(l.id, true); $('tl').scrollTo(0, 0); scroll = 0; }
+function freshView() { view.pps = 0; view.auto = true; view.fresh = renders; revealed = sel; folded.clear(); curvesShown.clear(); eqPicks.clear(); const l = R.layers.find((x) => isCurve(x.params.freq)) ?? R.layers.find((x) => curvesOf(x.id).length); if (l) curvesShown.set(l.id, true); $('tl').scrollTo(0, 0); scroll = 0; }
 const gridStep = () => tickStep(1 / (view.pps || 1000), phone.matches ? 62 : 74);
 
 let snapMarks = [];
@@ -235,7 +237,7 @@ function trackRow(l) {
 function curveRow(id, f) {
   const c = lane((g, w, H) => { timeLines(g, w, H); el.paint(g, w, H); }, () => { const l = played(id); return `${JSON.stringify(f.get())}|${l?.start}|${f.span()}|${colourOf(id)}|${tool}|${el.picked()}`; }, { 'aria-label': `${curveName(f)} over time` }), el = { canvas: c, sync: () => { c.last = null; paintLane(c); } };
   const from = () => played(id)?.start ?? 0; curvePad(el, f, { x: (t) => atX(from() + t * stretch()), t: (x) => (timeAt(x) - from()) / stretch(), colour: colourOf(id) });
-  const range = h('span', { className: 'num live rng' }); range.sync = () => { const v = f.get(); if (isCurve(v)) { const [a, b] = [v.points[0][1], v.points[v.points.length - 1][1]].map((x) => show(f.d, x)); range.textContent = a === b ? a : `${a.split(' ')[1] === b.split(' ')[1] ? a.split(' ')[0] : a} to ${b}`; } };
+  const range = h('span', { className: 'num live rng' }); range.sync = () => { range.textContent = shown(f, ' to '); };
   const r = row('curve', [h('button', { className: 'who', textContent: `${curveName(f)} curve`, title: 'Edit it larger below', onclick: () => { select(id); showCurve(f); } }), range, h('button', { className: 'x', 'aria-label': `Remove the ${curveName(f)} curve`, title: 'Back to one value', onclick: () => { if (!barred(f.locked?.())) act(() => f.put(f.get().points[0][1])); } }, icon('close', 14))], c);
   r.dataset.of = id; return r;
 }
