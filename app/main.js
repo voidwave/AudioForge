@@ -8,7 +8,7 @@ import { editorApi } from '../src/api.js';
 import { openLibrary, put } from '../src/library.js';
 import { listen } from '../src/link.js';
 import { appData, readSettings, settingsFile, soundFolder } from '../src/settings.js';
-import { addToClaude, addToClaudeCode, connection, hasClaude } from './connect.js';
+import { addToClaude, addToClaudeCode, connection, extension, hasClaude } from './connect.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url))), { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')), HOME = 'app://audioforge/', BAR = 47;
 const windows = process.platform === 'win32', wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -39,6 +39,7 @@ const actions = {
   ready() { firstRun = false; isReady(); return {}; },
   about: () => ({ version, exports: exportsFolder(), seen: settings.seen || null, started: !firstRun, claude: hasClaude(app), ...connection(root) }),
   addClaude: () => addToClaude(app, shell, root),
+  showExtension() { shell.showItemInFolder(extension(app, root)); return {}; },
   addCode: () => addToClaudeCode(root),
   showFolder({ name }) { const f = join(lib.dir, `${name}.json`); if (name && lib.list().some((x) => x.name === name)) shell.showItemInFolder(f); else shell.openPath(lib.dir); return {}; },
   async chooseFolder() { const dir = await pick('Folder for your sounds', lib.dir); if (!dir || resolve(dir) === lib.dir) return {}; keep({ folder: dir }); awaitPage(); openFolder(); return { folder: lib.dir }; },

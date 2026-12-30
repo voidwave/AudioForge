@@ -20,10 +20,11 @@ export function hasClaude(app) {
   try { if (app.getApplicationNameForProtocol('claude://')) return true; } catch { /* the other sign, then */ }
   return windows && ['HKCU\\Software\\Classes\\.mcpb', 'HKCR\\.mcpb'].some((key) => { try { execFileSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', key], { stdio: 'ignore', windowsHide: true, timeout: 4000 }); return true; } catch { return false; } });
 }
+export const extension = (app, root) => (app.isPackaged ? join(process.resourcesPath, 'AudioForge.mcpb') : join(root, 'dist', 'AudioForge.mcpb'));
 /** Opens the extension, which makes the Claude app ask whether to install it. */
 export async function addToClaude(app, shell, root) {
-  const file = app.isPackaged ? join(process.resourcesPath, 'AudioForge.mcpb') : join(root, 'dist', 'AudioForge.mcpb'); if (!existsSync(file)) return { ok: false, text: 'The file AudioForge.mcpb is missing. Install AudioForge again.' };
-  if (hasClaude(app) && !(await shell.openPath(file))) return { ok: true, text: 'Claude is opening. Choose Install there. If nothing happens, open Settings, Extensions in Claude and drag AudioForge.mcpb in.' };
+  const file = extension(app, root); if (!existsSync(file)) return { ok: false, text: 'The file AudioForge.mcpb is missing. Install AudioForge again.' };
+  if (hasClaude(app) && !(await shell.openPath(file))) return { ok: true, text: 'Claude is opening. Choose Install there. If nothing happens, open Settings, then Extensions in Claude, and drag in the file AudioForge.mcpb.' };
   shell.showItemInFolder(file); return { ok: false, text: 'Claude did not open by itself. In the Claude app, open Settings, then Extensions, and drag in the file AudioForge.mcpb from the folder that just opened.' };
 }
 
