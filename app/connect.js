@@ -1,5 +1,5 @@
 // How the app gets Claude to know it: an extension for the Claude app, one command for Claude Code, and the settings for any other program.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -15,7 +15,11 @@ function isInCode() { try { return JSON.parse(readFileSync(join(process.env.CLAU
 /** What the person can copy when a button does not do it. */
 export const connection = (root) => ({ code: isInCode(), command: ['claude', ...addArgs(root)].map(quoted).join(' '), config: JSON.stringify({ mcpServers: { audioforge: server(root) } }, null, 2) });
 
-export const hasClaude = (app) => { try { return !!app.getApplicationNameForProtocol('claude://'); } catch { return false; } };
+/** Whether the Claude app is on this PC: something answers claude:// links, or opens .mcpb files. */
+export function hasClaude(app) {
+  try { if (app.getApplicationNameForProtocol('claude://')) return true; } catch { /* the other sign, then */ }
+  return windows && ['HKCU\\Software\\Classes\\.mcpb', 'HKCR\\.mcpb'].some((key) => { try { execFileSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', key], { stdio: 'ignore', windowsHide: true, timeout: 4000 }); return true; } catch { return false; } });
+}
 /** Opens the extension, which makes the Claude app ask whether to install it. */
 export async function addToClaude(app, shell, root) {
   const file = app.isPackaged ? join(process.resourcesPath, 'AudioForge.mcpb') : join(root, 'dist', 'AudioForge.mcpb'); if (!existsSync(file)) return { ok: false, text: 'The file AudioForge.mcpb is missing. Install AudioForge again.' };

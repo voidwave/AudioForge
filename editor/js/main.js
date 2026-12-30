@@ -44,7 +44,9 @@ if (APP) { document.body.classList.add('app'); on('claude', showClaude); on('sho
 $('xForm').onsubmit = (e) => { e.preventDefault(); exportFiles(); }; on('xReplace', () => exportFiles(true)); $('xPart').onchange = (e) => { famPart = e.target.value; mats = new Set(); drawFamily(); };
 on('xOpen', async () => { const list = await addSounds(kin().map((x) => ({ name: safeName(`${current}_${x.option.replace(/\W+/g, '_')}`), recipe: x.recipe }))); if (!list.length) return; say(`${list.length} new sound${list.length > 1 ? 's' : ''} in the list.`); mats = new Set(); drawFamily(); });
 on('copy', async () => { try { await navigator.clipboard.writeText($('text').value); say('Copied.'); } catch { $('text').select(); say('Select all and copy.'); } }); on('openFile', () => $('file').click()); $('file').onchange = async (e) => { const f = e.target.files[0]; if (f) $('text').value = await f.text(); e.target.value = ''; };
-on('apply', () => { try { const r = JSON.parse($('text').value.replace(/^\s*```\w*\n|```\s*$/g, '')), c = AF.validateRecipe(r); if (c.errors.length) throw new Error(c.errors.slice(0, 6).join('\n')); $('text').blur(); act(() => { R = AF.fillRecipe(r); }); say('Applied.'); } catch (e) { $('textErr').textContent = e.message; $('textErr').hidden = false; } });
+on('apply', async () => { // a recipe with another name is another sound, so the open one stays as it is
+  try { const r = AF.readRecipe($('text').value), n = safeName(r.name || current); $('text').blur(); if ([current, safeName(R.name || current)].includes(n)) { act(() => { R = r; }); say('Applied.'); } else { await begin(n, r, 'export'); say(`${current} is a new sound in the list.`); } } catch (e) { $('textErr').textContent = e.message; $('textErr').hidden = false; }
+});
 
 // Keys. In Layers they work like in other audio software.
 const LAYER_KEYS = {

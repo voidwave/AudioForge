@@ -27,7 +27,7 @@ const showLed = () => $('claude').classList.toggle('lit', !!linked?.seen);
 async function learnApp() { linked = await appDo('about'); where = { exports: linked.exports }; showLed(); if (mode === 'export') drawExport(); }
 /** Runs once the first sound is open. */
 async function appReady() {
-  $('textHead').textContent = 'Recipe text'; $('textInfo').textContent = 'The whole sound as text. Change it here, or paste one from somewhere else, then apply.'; $('claude').hidden = false; $('xDirs').hidden = false;
+  $('textHead').textContent = 'Recipe text'; $('textInfo').textContent = 'The whole sound as text. Change it here, or paste one from somewhere else, then apply. One with another name opens as a new sound.'; $('claude').hidden = false; $('xDirs').hidden = false;
   try { await learnApp(); } catch (e) { say(e.message); } await appDo('ready'); if (linked && !linked.seen && !linked.started) showClaude();
 }
 const showPlace = () => { $('place').hidden = false; $('dir').textContent = folder; };

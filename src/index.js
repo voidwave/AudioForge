@@ -5,6 +5,6 @@ export { createRecipe, createLayer, createEffect, createPart, fillRecipe, compac
 export { METHODS, EFFECTS, ENV, REPEAT, TRIM, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES, isVisible } from './schema.js';
 export { curveAt, isCurve, eqCoefs, lfo } from './dsp.js';
 export { applyPerform } from './perform.js';
-export { buildParts, rebuild, makeEvent, family, familyOf, resetPart, EVENT_PRESETS } from './events.js';
+export { buildParts, rebuild, makeEvent, readRecipe, family, familyOf, resetPart, EVENT_PRESETS } from './events.js';
 export { measure, wordGoals, tuner, autoTune, WORDS, variants, emptyTaste, learnTaste, tasteWords } from './tune.js';
 export { findProblems } from './problems.js';
