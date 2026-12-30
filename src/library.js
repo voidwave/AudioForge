@@ -1,0 +1,75 @@
+// A folder of sounds: one recipe per .json file. Everything that reads or writes it goes through here, so nothing is ever lost:
+// earlier versions are kept, deleted sounds are only moved aside, and a file that someone else changed is never overwritten.
+import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync, renameSync, rmSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { validateRecipe } from './recipe.js';
+
+const oops = (code, text) => Object.assign(new Error(text), { code });
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i; // Windows keeps these for itself
+/** What is wrong with a name for a sound, or '' if it is fine. */
+export const nameProblem = (n) => (typeof n !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .-]{0,99}$/u.test(n) || n.includes('..') || /[ .]$/.test(n) ? 'Use letters, numbers, spaces, dots, dashes and underscores in names.' : RESERVED.test(n) ? `Windows does not allow the name "${n}".` : '');
+/** Turns any text into a name that works. */
+export const cleanName = (s, or = 'sound') => { const n = String(s).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_ .-]+/gu, '_').replace(/\.{2,}/g, '.').replace(/^[^\p{L}\p{N}_]+/u, '').slice(0, 80).replace(/[ .]+$/, '') || or; return RESERVED.test(n) ? `_${n}` : n; };
+
+const wait = (ms) => { const t = Date.now() + ms; while (Date.now() < t); };
+/** Writes a whole file or nothing. Another program may hold the old one for a moment (virus scanner, cloud sync), so it tries again. */
+export function put(file, data) {
+  mkdirSync(dirname(file), { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, data);
+  for (let i = 1; ; i++) try { renameSync(tmp, file); return; } catch (e) { if (i > 5) { try { writeFileSync(file, data); return; } catch { throw e; } finally { rmSync(tmp, { force: true }); } } wait(i * 15); }
+}
+const json = (file, or = null) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return or; } };
+const KEEP = 40, SITTING = 120000; // versions of each sound, and how long edits in the app count as one version
+
+export function openLibrary(dir) {
+  dir = resolve(dir); const own = (...p) => join(dir, '.audioforge', ...p), version = (f) => String(statSync(f).mtimeMs);
+  const file = (n) => { const bad = nameProblem(n); if (bad) throw oops(400, bad); return join(dir, `${n}.json`); }, has = (n) => existsSync(file(n));
+  const story = (n) => { const d = own('history', n); return existsSync(d) ? readdirSync(d).filter((f) => /^\d+\.json$/.test(f)).map((f) => +f.slice(0, -5)).sort((a, b) => a - b) : []; }; // times of the versions, oldest first
+  const past = (n, id) => json(own('history', n, `${id}.json`));
+  function remember(n, text, by, what) {
+    const all = story(n), last = all.at(-1), was = last && past(n, last); if (was?.text === text) return;
+    const now = Math.max(Date.now(), (last || 0) + 1), same = was && by === 'app' && was.by === 'app' && !what && !was.what && now - (was.since || last) < SITTING;
+    put(own('history', n, `${now}.json`), JSON.stringify({ by, what: what || undefined, since: same ? was.since || last : undefined, text })); if (same) rmSync(own('history', n, `${last}.json`), { force: true });
+    for (const id of all.slice(0, Math.max(0, all.length + 1 - KEEP))) rmSync(own('history', n, `${id}.json`), { force: true });
+  }
+  const lib = {
+    dir,
+    /** [{ name, version }] in order of name. */
+    list() { return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json') && !nameProblem(f.slice(0, -5))).sort().map((f) => { try { return { name: f.slice(0, -5), version: version(join(dir, f)) }; } catch { return null; } }).filter(Boolean) : []; },
+    has,
+    read(n) { const f = file(n); if (!existsSync(f)) throw oops(404, `There is no sound called "${n}".`); return { text: readFileSync(f, 'utf8'), version: version(f) }; },
+    /** Saves a recipe text. base: the version it was made from ('' for a new sound), or undefined to save in any case. by: 'app', 'claude'. what: a few words about the change. */
+    write(n, text, { base, by = 'app', what = '' } = {}) {
+      const f = file(n), check = validateRecipe(JSON.parse(text)); if (check.errors.length) throw oops(400, check.errors[0]);
+      const old = existsSync(f) ? readFileSync(f, 'utf8') : null; if (base !== undefined && (old === null ? '' : version(f)) !== base) throw oops(409, 'The file changed on disk.');
+      if (old === text) return version(f); if (old !== null) remember(n, old, 'file', ''); // someone may have changed it without us
+      put(f, text); remember(n, text, by, what); return version(f);
+    },
+    /** Moved aside, never erased. */
+    remove(n) { const f = file(n), t = Date.now(); if (!existsSync(f)) throw oops(404, `There is no sound called "${n}".`); mkdirSync(own('deleted'), { recursive: true }); renameSync(f, own('deleted', `${n}-${t}.json`)); if (existsSync(own('history', n))) renameSync(own('history', n), own('deleted', `${n}-${t}`)); },
+    /** Brings back the sound of this name that was deleted last. */
+    undelete(n) {
+      if (has(n)) throw oops(409, `There is a sound called "${n}" already.`); const t = existsSync(own('deleted')) ? Math.max(0, ...readdirSync(own('deleted')).filter((f) => f.startsWith(`${n}-`) && /^\d+\.json$/.test(f.slice(n.length + 1))).map((f) => +f.slice(n.length + 1, -5))) : 0; if (!t) throw oops(404, `There is no deleted sound called "${n}".`);
+      renameSync(own('deleted', `${n}-${t}.json`), file(n)); if (existsSync(own('deleted', `${n}-${t}`))) { rmSync(own('history', n), { recursive: true, force: true }); mkdirSync(own('history'), { recursive: true }); renameSync(own('deleted', `${n}-${t}`), own('history', n)); }
+    },
+    rename(n, to) {
+      const a = file(n), b = file(to); if (!existsSync(a)) throw oops(404, `There is no sound called "${n}".`); if (n === to) return; if (existsSync(b) && n.toLowerCase() !== to.toLowerCase()) throw oops(409, `There is a sound called "${to}" already.`);
+      const r = json(a); if (!r) throw oops(400, `"${n}" is not a valid recipe.`); renameSync(a, b); const text = readFileSync(b, 'utf8').replace(/^(\{\s*(?:"format":\s*"[^"]*",\s*)?"name":\s*)"(?:[^"\\]|\\.)*"/, (_, x) => x + JSON.stringify(to)); put(b, text);
+      if (existsSync(own('history', n))) { if (n.toLowerCase() !== to.toLowerCase()) rmSync(own('history', to), { recursive: true, force: true }); renameSync(own('history', n), own('history', to)); }
+    },
+    /** Earlier versions, newest first: [{ id, by, what, now }]. id is also its time. now: it is what the file holds. */
+    versions(n) { const text = lib.read(n).text; let found = false; return story(n).reverse().map((id) => { const v = past(n, id); if (!v) return null; const now = !found && v.text === text; found ||= now; return { id, by: v.by, what: v.what || '', now }; }).filter(Boolean); },
+    version(n, id) { const v = past(n, Number(id)); if (!v) throw oops(404, `"${n}" has no such version.`); return v; },
+    /** Goes back to an earlier version. The one that is replaced stays in the list. */
+    restore(n, id, by = 'app') { const v = lib.version(n, id); return lib.write(n, v.text, { by, what: `Went back to the version of ${new Date(+id).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` }); },
+    taste: () => json(own('taste.json')),
+    setTaste(t) { if (!Number.isFinite(t?.picks) || Object.values(t.lean || {}).some((v) => !Number.isFinite(v))) throw oops(400, 'Bad taste data.'); put(own('taste.json'), JSON.stringify(t, null, 2)); },
+    /** Writes a WAV file such as "door.wav" or "door_layers/ring.wav". A file that AudioForge did not make, or that was changed since, is only replaced when asked to. */
+    export(name, bytes, { folder = join(dir, 'wav'), replace = false } = {}) {
+      if (!isAbsolute(folder)) throw oops(400, 'The export folder must be a full path.'); const parts = name.split('/'); if (parts.length > 2 || !/\.wav$/i.test(name) || parts.some((p) => nameProblem(p))) throw oops(400, 'Bad file name.');
+      const f = join(folder, ...parts), key = process.platform === 'win32' ? f.toLowerCase() : f, log = json(own('exports.json'), {}), mark = () => { const s = statSync(f); return `${s.size} ${Math.round(s.mtimeMs)}`; };
+      if (existsSync(f) && !replace && log[key] !== mark()) throw oops(409, `${f} exists already and was not made by AudioForge.`);
+      put(f, bytes); delete log[key]; log[key] = mark(); put(own('exports.json'), JSON.stringify(Object.fromEntries(Object.entries(log).slice(-3000)))); return f;
+    },
+  };
+  return lib;
+}

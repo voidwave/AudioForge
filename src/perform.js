@@ -23,7 +23,7 @@ export function stretchTime(l, by) {
   const defs = METHODS[l.method].params, warp = (o) => { for (const n of Object.keys(o)) if (isCurve(o[n])) o[n] = { ...o[n], points: o[n].points.map(([t, y]) => [tidy(t * by), y]) }; };
   for (const t of ['attack', 'hold', 'decay', 'sustainTime', 'release']) l.env[t] = tidy(l.env[t] * by);
   for (const t of TIMES[l.method] || []) l.params[t] = tidy(clamp(l.params[t] * by, defs[t].min, defs[t].max));
-  warp(l.params); l.effects = l.effects.map((e) => { const c = { ...e }; warp(c); return c; }); l.repeat.interval = tidy(l.repeat.interval * by);
+  warp(l.params); l.effects = l.effects.map((e) => { const c = { ...e }; warp(c); return c; }); l.repeat.interval = tidy(clamp(l.repeat.interval * by, 0.005, 4));
   l.start = +(l.start * by).toFixed(5); if (l.trim) for (const t of Object.keys(l.trim)) l.trim[t] = +(l.trim[t] * by).toFixed(5); // rounded alike, so a cut leaves the rest in place
 }
 

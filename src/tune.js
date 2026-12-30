@@ -54,24 +54,28 @@ export function tuner(recipe, goals, { seed = 1 } = {}) {
   // The place is slow to render and never changes here, so the search runs without it, checks each hit with it, and corrects its aim.
   const listen = (r) => measure(render({ ...r, space: dry }, { cache })), whole = (r) => measure(render(r, { cache })), before = listen(start), wet = whole(start);
   const wish = Object.fromEntries(names.map((k) => [k, clamp(goals[k], ...LIMIT[k])])), aim = (d, w) => Object.fromEntries(names.map((k) => [k, clamp(k === 'low' || k === 'noise' ? d[k] + wish[k] - w[k] : d[k] * wish[k] / w[k], ...LIMIT[k])]));
+  // The echo can't be tuned away. So the layers are never pushed much further than what was asked for, or a "shorter" cave would leave only clicks.
+  const plain = aim(before, wet), within = (g) => Object.fromEntries(names.map((k) => [k, k === 'low' || k === 'noise' ? clamp(g[k], plain[k] - 0.15, plain[k] + 0.15) : clamp(g[k], plain[k] / 1.6, plain[k] * 1.6)]));
   const miss = (m, g) => sum(names, (k) => Math.min(400, STEP[k](m[k], g[k]) ** 2)), side = (m) => sum(Object.keys(STEP), (k) => (k in wish ? 0 : Math.min(6, 0.1 * STEP[k](m[k], before[k]) ** 2)));
-  let goal = aim(before, wet), size = 0.8, tries = 0, last = null, picks = [], corrections = 0, hit = false;
-  const cost = (m, moved) => miss(m, goal) + side(m) + 0.015 * moved, first = miss(wet, wish), far = Math.max(1e-9, miss(before, goal));
-  let best = { recipe: start, now: before, cost: cost(before, 0), moved: 0 }, sure = { recipe: start, after: wet, miss: first };
+  let goal = plain, size = 0.8, tries = 0, last = null, picks = [], corrections = 0, hit = false, end = false;
+  // Moving every layer far down is an easy way to get darker, but a door is no longer a door then. Past nine semitones it costs more and more, unless the pitch is a goal.
+  const bent = (r) => ('pitch' in wish ? 0 : r.layers.reduce((e, l, i) => e + ((l.pitch - start.layers[i].pitch) / 9) ** 4, 0) / Math.max(1, r.layers.length));
+  const cost = (m, moved, r) => miss(m, goal) + side(m) + bent(r) + 0.015 * moved, first = miss(wet, wish), far = Math.max(1e-9, miss(before, goal));
+  let best = { recipe: start, now: before, cost: cost(before, 0, start), moved: 0 }, sure = { recipe: start, after: wet, miss: first };
   const check = () => { const after = whole(best.recipe), m = miss(after, wish); if (m <= Math.max(sure.miss, enough)) sure = { recipe: best.recipe, after, miss: m }; return m < enough * 1.5 ? null : after; };
   return {
     before: wet, goal: wish, get tries() { return tries; },
-    get done() { return first < 0.01 || corrections > 10 || (hit && (tries >= 70 || side(best.now) < 0.35)); },
+    get done() { return first < 0.01 || end || corrections > 10 || (hit && (tries >= 70 || side(best.now) < 0.35)); },
     /** Rough share of the way there, cheap enough to ask after every step. */
     get progress() { return clamp(1 - Math.sqrt(miss(best.now, goal) / far), 0, 1); },
     step() {
       tries++; const r = fillRecipe(best.recipe), all = dials(r); if (!all.length) return; let moved = best.moved;
       if (last && rng() < 0.45) for (const [i, x] of last) { if (all[i]) { turn(all[i], x); moved += x * x; } } // keep going in a direction that worked
       else { last = null; const n = 1 + Math.floor(rng() * 4); picks = []; for (let j = 0; j < n; j++) { const i = Math.floor(rng() * (rng() < 0.35 ? 4 : all.length)), x = (rng() + rng() + rng() - 1.5) * 1.6 * size; turn(all[i], x); moved += x * x; picks.push([i, x]); } }
-      const now = listen(r), e = cost(now, moved);
+      const now = listen(r), e = cost(now, moved, r);
       if (!(e < best.cost - 1e-6)) { last = null; size = Math.max(0.12, size * 0.985); return; }
       best = { recipe: r, now, cost: e, moved }; last = last || picks; size = Math.min(1.6, size * 1.25);
-      if (miss(now, goal) < enough) { const off = check(); hit = !off; if (off) { corrections++; goal = aim(now, off); best.cost = cost(now, moved); } }
+      if (miss(now, goal) < enough) { const off = check(); hit = !off; if (off) { corrections++; const next = within(aim(now, off)); end = names.every((k) => Math.abs(next[k] - goal[k]) < 1e-3 * Math.abs(goal[k])); goal = next; best.cost = cost(now, moved, r); } }
     },
     /** The result: { recipe, before, after, goal, closeness, tries, echo }. echo: the place, not the layers, keeps it from getting shorter. */
     finish() {
