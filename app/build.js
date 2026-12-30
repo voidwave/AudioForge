@@ -1,6 +1,6 @@
 // Packs the app. node app/build.js extension   dist/AudioForge.mcpb, for the Claude app
 //                node app/build.js windows     the same, and dist/AudioForge-Setup-<version>.exe
-// Needs Electron for Windows (npm install in this folder on Windows, or ELECTRON_DIR) and NSIS (makensis on the PATH, or MAKENSIS).
+// Needs npm ci in this folder (or a folder with Electron for Windows in ELECTRON_DIR), and NSIS (makensis on the PATH, or MAKENSIS).
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -27,7 +27,9 @@ function extension() {
 
 /** Electron for Windows with the app inside, under its own name and icon. */
 async function program(target) {
-  const from = process.env.ELECTRON_DIR || join(here, 'node_modules', 'electron', 'dist'); if (!existsSync(join(from, 'electron.exe'))) throw new Error(`No Electron for Windows in ${from}. Run npm install in ${here} on Windows, or set ELECTRON_DIR.`);
+  const from = process.env.ELECTRON_DIR || join(here, 'node_modules', 'electron', 'dist'), fetch = join(here, 'node_modules', 'electron', 'install.js');
+  if (!process.env.ELECTRON_DIR && existsSync(fetch)) execFileSync(process.execPath, [fetch], { stdio: 'inherit', env: { ...process.env, ELECTRON_INSTALL_PLATFORM: 'win32', ELECTRON_INSTALL_ARCH: 'x64' } }); // downloads it once, and checks it
+  if (!existsSync(join(from, 'electron.exe'))) throw new Error(`No Electron for Windows in ${from}. Run npm ci in ${here}, or set ELECTRON_DIR.`);
   rmSync(target, { recursive: true, force: true }); cpSync(from, target, { recursive: true, filter: (f) => !/default_app\.asar$/.test(f) && !(/[\\/]locales[\\/].+\.pak$/.test(f) && !/en-(US|GB)\.pak$/.test(f)) }); // the app speaks English
   const app = join(target, 'resources', 'app'); for (const d of ['src', 'mcp', 'skills', 'examples', 'editor']) cpSync(join(root, d), join(app, d), { recursive: true });
   mkdirSync(join(app, 'app')); for (const f of ['main.js', 'connect.js', 'forget.js', 'icon.png']) cpSync(join(here, f), join(app, 'app', f)); writeFileSync(join(app, 'package.json'), small('app/main.js')); cpSync(extension(), join(target, 'resources', 'AudioForge.mcpb'));

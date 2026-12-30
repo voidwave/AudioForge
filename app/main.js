@@ -16,6 +16,7 @@ const windows = process.platform === 'win32', wait = (ms) => new Promise((r) => 
 app.setPath('userData', appData()); // next to the settings, but what the browser part keeps does not belong in a roaming profile
 if (windows && !process.env.AUDIOFORGE_DATA) app.setPath('sessionData', join(process.env.LOCALAPPDATA || appData(), 'AudioForge'));
 for (const s of ['disable-component-update', 'disable-background-networking', 'no-pings']) app.commandLine.appendSwitch(s); // it never goes online by itself
+app.on('session-created', (s) => { s.setSpellCheckerEnabled(false); s.setSpellCheckerDictionaryDownloadURL(`${HOME}none/`); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 let settings = readSettings(), win = null, lib = null, firstRun = !settings.started, ready, isReady;
@@ -90,7 +91,7 @@ else {
       const { status, type, data, policy } = await answer({ method: req.method, path: url.pathname, query: url.searchParams, body: async () => Buffer.from(await req.arrayBuffer()) });
       return new Response(data, { status, headers: { 'content-type': type, 'cache-control': 'no-store', ...(policy && { 'content-security-policy': policy }) } });
     });
-    session.defaultSession.setSpellCheckerEnabled(false); session.defaultSession.setPermissionRequestHandler((_, what, ok) => ok(what === 'clipboard-sanitized-write')); session.defaultSession.setPermissionCheckHandler((_, what) => what === 'clipboard-sanitized-write');
+    session.defaultSession.setPermissionRequestHandler((_, what, ok) => ok(what === 'clipboard-sanitized-write')); session.defaultSession.setPermissionCheckHandler((_, what) => what === 'clipboard-sanitized-write');
     answerTools(); openWindow();
   });
 }
