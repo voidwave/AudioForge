@@ -96,3 +96,5 @@ These figures are starting points, not rules. `--only <layer>` measures one laye
 ## Working on the code
 
 `src/schema.js` describes every setting once, and the validator, editor and `methods` command all read it. Add a method in `src/methods.js`, an effect in `src/effects.js`, a building block in `src/events.js` or a place in `src/space.js`, and its entry in the schema. Run `npm test`. No dependencies.
+
+The editor is `editor/index.html`, `editor/style.css` and the scripts in `editor/js`. `src/bundle.js` lists the scripts in order and joins them into one page, so they share one scope and a top-level name may be used only once. Every change to the recipe goes through `edit()` or `act()` in `state.js`, which also gives undo.

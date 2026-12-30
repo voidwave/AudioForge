@@ -26,6 +26,19 @@ export function spectrogram(x, sr, { size = 2048, frames = 200 } = {}) {
   return { frames: out, binHz: sr / size };
 }
 
+/** A layer's spectrum as a smooth line for drawing: dB below its strongest point, at `points` even musical steps between two frequencies. */
+export function spectrumLine(l, r, sr, { points = 160, from = 30, to = 18000, size = 4096 } = {}) {
+  const m = l === r ? l : l.map((x, i) => (x + r[i]) / 2), pk = peakOf(m), out = new Float32Array(points).fill(-120);
+  if (!(pk > 1e-9)) return out;
+  let a = 0, b = m.length; while (Math.abs(m[a]) < pk * 0.002) a++; while (Math.abs(m[b - 1]) < pk * 0.002) b--;
+  const part = m.subarray(a, b), sp = spectrogram(part, sr, { size, frames: Math.max(1, Math.min(12, Math.ceil(part.length / size * 2))) }), p = new Float64Array(size / 2 + 1);
+  for (const f of sp.frames) for (let i = 0; i < f.length; i++) p[i] += f[i] * f[i];
+  const at = (f) => { const x = Math.min(size / 2 - 1, f / sp.binHz), i = Math.floor(x); return p[i] + (p[i + 1] - p[i]) * (x - i); }, step = Math.pow(to / from, 1 / (points - 1));
+  for (let k = 0; k < points; k++) { const lo = from * Math.pow(step, k - 0.5), hi = lo * step, n = Math.max(3, Math.ceil((hi - lo) / sp.binHz * 2)); let e = 0; for (let i = 0; i <= n; i++) e = Math.max(e, at(lo + (hi - lo) * i / n)); out[k] = 10 * Math.log10(e + 1e-20); }
+  const soft = out.map((v, i) => (out[Math.max(0, i - 1)] + 2 * v + out[Math.min(points - 1, i + 1)]) / 4), top = Math.max(...soft);
+  return soft.map((v) => Math.max(-120, v - top));
+}
+
 function spectrumStats(frames, binHz) {
   const n = frames[0].length, p = new Float64Array(n); for (const f of frames) for (let i = 0; i < n; i++) p[i] += f[i] * f[i];
   let tot = 0, cen = 0, amp = 0, best = 0, bi = 0, logs = 0, lin = 0, cnt = 0;

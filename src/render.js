@@ -109,10 +109,12 @@ function renderLayer(layer, all, opt) {
 
 /**
  * Renders a recipe to audio.
- * options: variation (0 is the exact recipe, 1.. are random takes), sampleRate, cache (a Map kept between calls).
- * Returns { sampleRate, left, right, duration, gainDb, layers: [{ id, name, start, left, right, silent }], warnings }.
+ * options: variation (0 is the exact recipe, 1.. are random takes), sampleRate, cache (a Map kept between calls),
+ * ghosts (also work out muted layers, so an editor can draw them; they stay out of the mix).
+ * Returns { sampleRate, left, right, duration, gainDb, layers: [{ id, name, start, silent, muted, key, raw, stem() }], warnings }.
+ * raw is the layer before its level and place in time; key changes only when raw does.
  */
-export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
+export function render(recipe, { variation = 0, sampleRate, cache, ghosts = false } = {}) {
   const check = validateRecipe(recipe);
   if (check.errors.length) throw new Error(`Invalid recipe\n- ${check.errors.join('\n- ')}`);
   const base = fillRecipe(recipe), V = base.variation, vr = makeRng(hashSeed(base.seed, 'variation', variation)), pitchShift = variation ? vr.bi() * V.pitch : 0;
@@ -121,17 +123,18 @@ export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
   const solo = R.layers.some((l) => l.solo), warnings = [...check.warnings], parts = [];
   for (const layer of R.layers) {
     const dg = variation ? vr.bi() * V.gain : 0, dt = variation && layer.start > 0 ? vr.bi() * V.timing : 0;
-    if (layer.mute || (solo && !layer.solo)) continue;
-    const o = renderLayer(layer, R.layers, opt); if (o.silent) warnings.push(`layer "${layer.id}" is silent.`);
+    const muted = layer.mute || (solo && !layer.solo); if (muted && !ghosts) continue;
+    const o = renderLayer(layer, R.layers, opt); if (o.silent && !muted) warnings.push(`layer "${layer.id}" is silent.`);
     const g = dbToGain(clamp(layer.gain, -60, 12) + dg), t = (clamp(layer.pan, -1, 1) + 1) * Math.PI / 4;
-    parts.push({ layer, o, at: Math.round(Math.max(0, layer.start + dt) * sr), gl: g * Math.cos(t) * Math.SQRT2, gr: g * Math.sin(t) * Math.SQRT2 });
+    parts.push({ layer, o, muted, at: Math.round(Math.max(0, layer.start + dt) * sr), gl: g * Math.cos(t) * Math.SQRT2, gr: g * Math.sin(t) * Math.SQRT2 });
   }
+  const heard = parts.filter((p) => !p.muted);
   if (cache) for (const k of [...cache.keys()]) if (!opt.used.has(k) && cache.size > 80) cache.delete(k);
   const cross = M.loop ? Math.min(M.crossfade, M.duration) : 0, wanted = M.duration > 0 ? M.duration + cross : 0, cap = MAX_SECONDS * sr;
-  let n = wanted ? Math.ceil(wanted * sr) : Math.min(cap, Math.max(1, ...parts.map((p) => p.at + p.o.l.length)) + Math.ceil((tailOf(M.effects) + spaceTail(R.space)) * sr));
+  let n = wanted ? Math.ceil(wanted * sr) : Math.min(cap, Math.max(1, ...heard.map((p) => p.at + p.o.l.length)) + Math.ceil((tailOf(M.effects) + spaceTail(R.space)) * sr));
   let L = new Float32Array(n), Rr = new Float32Array(n);
   const place = (p, l, r, k = 1) => { const m = Math.min(p.o.l.length, l.length - p.at); for (let i = 0; i < m; i++) { l[p.at + i] += p.o.l[i] * p.gl * k; r[p.at + i] += p.o.r[i] * p.gr * k; } };
-  parts.forEach((p) => place(p, L, Rr));
+  heard.forEach((p) => place(p, L, Rr));
   [L, Rr] = applySpace(L, Rr, R.space, sr);
   [L, Rr] = applyEffects(L, Rr, M.effects, sr);
 
@@ -153,7 +156,7 @@ export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
   else for (let i = 0; i < n; i++) { L[i] *= g; Rr[i] *= g; }
   if (M.normalize === 'none' && pk > 1) warnings.push(`peaks at ${gainToDb(pk).toFixed(1)} dBFS and will clip in 16 and 24 bit files.`);
   const layers = parts.map((p) => ({
-    id: p.layer.id, name: p.layer.name, start: p.at / sr, silent: p.o.silent,
+    id: p.layer.id, name: p.layer.name, start: p.at / sr, silent: p.o.silent, muted: p.muted, key: p.o.key, raw: [p.o.l, p.o.r],
     stem() { const l = new Float32Array(M.loop ? Math.ceil(wanted * sr) : n), r = new Float32Array(l.length); if (p.at < l.length) place(p, l, r, g); return M.loop ? { left: seam(l, cross, M.duration, sr), right: seam(r, cross, M.duration, sr) } : { left: l, right: r }; },
   }));
   return { name: R.name, sampleRate: sr, left: L, right: Rr, duration: n / sr, loop: !!M.loop, gainDb: gainToDb(g), layers, warnings };

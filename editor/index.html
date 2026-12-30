@@ -3,111 +3,54 @@
 <head>
 <meta charset="utf-8">
 <title>AudioForge editor</title>
-<meta name="claude:search" content="A maker and editor for procedural game sound effects. You describe an event by material, size, force and place, steer it with words such as darker or punchier, pick a favourite version, edit its layers on a timeline and export WAV files. Steel grey panel with a black screen, red accents and a spectrogram. Also called an sfx generator, synth or sound designer.">
+<meta name="claude:search" content="A maker and editor for procedural game sound effects. You describe an event by material, size, force and place, steer it with words such as darker or punchier, pick a favourite version, then edit its layers like in recording software: tracks with clips on a time ruler, knobs, envelope, EQ, effects, curves and a mixer. Exports WAV files. Dark studio look with coloured tracks and a red playhead. Also called an sfx generator, synth, DAW or sound designer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#f4f6f7,#202529);--well:light-dark(#e6eaed,#121517);--ink:light-dark(#121416,#eceff1);--soft:light-dark(#4c565e,#a3aeb6);--line:light-dark(#b3bdc5,#39424a);--hot:light-dark(#d41f15,#ff5a4d);--onhot:light-dark(#fff,#16191c);--screen:#0e1113;--h:38px}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-@media(pointer:coarse),(max-width:1000px){:root{--h:44px}}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.15}
-h1{font-size:22px}h2{font-size:20px}h3{font-size:16px}
-p{margin:0}
-button,select,input,textarea{font:inherit;color:inherit}
-button,select,input[type=number],input[type=text],textarea{height:var(--h);border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:0 12px}
-input,select,textarea{font-size:15px}@media(pointer:coarse){input,select,textarea{font-size:16px}}
-button{cursor:pointer;font-weight:500;white-space:nowrap}
-button:hover:not(:disabled){border-color:var(--ink)}
-button:disabled{opacity:.4;cursor:default}
-button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-button.main{background:var(--hot);color:var(--onhot);border-color:var(--hot);font-weight:600}
-button.sq{width:var(--h);padding:0;flex:none;font-size:18px}
-:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
-input[type=range]{width:100%;height:var(--h);margin:0;accent-color:var(--hot);cursor:pointer;touch-action:pan-y}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--hot);margin:0;flex:none}
-header{background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(16px,calc(50vw - 700px));display:flex;gap:8px;align-items:center;position:sticky;top:0;z-index:6}
-header h1{margin-right:8px}#sound{flex:0 1 250px;font-weight:600}
-.gap{flex:1}#bar{display:flex;gap:8px;margin-left:auto}#play{min-width:92px}
-main{max-width:1432px;margin:auto;padding:16px;display:grid;gap:14px}
-.top{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}
-.screen{background:var(--screen);border-radius:8px;overflow:hidden}
-.screen canvas{display:block;width:100%;height:250px}
-.read{display:flex;flex-direction:column;gap:10px;justify-content:space-between}
-.read dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
-.read dt{font-size:13px;color:var(--soft)}.read dd{margin:0;font:600 20px/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
-.bars{display:flex;gap:4px;height:62px;align-items:flex-end}.bars div{flex:1;font-size:13px;text-align:center;color:var(--soft)}.bars i{display:block;background:var(--ink);min-height:2px}
-#modes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--well);border:1px solid var(--line);border-radius:9px;padding:4px;position:sticky;top:59px;z-index:4}
-#modes button{border-color:transparent;background:none;font-weight:600;font-size:16px;padding:0 4px}#modes button.on{background:var(--ink)}
-.work{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start}.col{display:grid;gap:14px}
-.panel{background:var(--panel);border-radius:8px;padding:14px}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.stack{display:grid;gap:12px}
-.part{border-top:1px solid var(--line);padding:12px 0}.part:last-of-type{padding-bottom:4px}
-.fold{border:0;background:none;padding:0;text-align:left;display:block;overflow:hidden;text-overflow:ellipsis;height:auto;min-height:var(--h);font:600 17px/1.25 "Inter Tight",sans-serif}
-.fold small,.pickl small{display:block;font:400 13px/1.35 Inter,sans-serif;color:var(--soft);overflow:hidden;text-overflow:ellipsis}
-.layer{display:grid;grid-template-columns:190px minmax(0,1fr);background:var(--well);border:2px solid transparent;border-radius:8px;overflow:hidden;margin-top:8px}
-.layer.sel{border-color:var(--hot)}.layer.off{opacity:.55}
-.layer .hd{padding:8px;display:grid;gap:4px}
-.pickl{border:0;background:none;padding:0;text-align:left;height:auto;min-height:32px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.btns{display:flex;gap:4px}.btns button{height:32px;padding:0 9px;font-size:13px}
-.lane{position:relative;touch-action:pan-y;cursor:grab;border-left:1px solid var(--line);min-height:56px}.lane canvas{position:absolute;inset:0;width:100%;height:100%}
-#layers #inspect{border:2px solid var(--hot);border-radius:8px;margin-top:4px}
-.tabs{display:flex;gap:4px;margin:12px 0;overflow-x:auto;padding:2px}.tabs button{flex:none}
-.ctl{display:grid;grid-template-columns:128px minmax(0,1fr) 92px 74px;gap:2px 10px;align-items:center;padding:2px 0}
-.ctl.simple{grid-template-columns:128px minmax(0,1fr) 92px}
-.ctl label,.ctl .lab{font-size:15px;font-weight:500}.ctl .lab small{color:var(--soft);font-weight:400}
-.ctl select{grid-column:2/4;width:100%}.ctl input[type=number]{width:100%;padding:0 6px;font-variant-numeric:tabular-nums}
-.ctl output{font-size:14px;color:var(--soft);text-align:right}
-.ctl .cv{font-size:13px;padding:0 6px}.ctl .help{grid-column:2/-1;font-size:13px;color:var(--soft);display:none}
-.helpon .ctl .help{display:block;padding-bottom:6px}
-.graph{grid-column:1/-1;background:var(--well);border-radius:6px;padding:8px}
-.graph canvas{display:block;width:100%;height:140px;touch-action:none;cursor:crosshair}
-.graph .row{margin-top:6px;font-size:13px}.graph input{width:88px!important}.ctl .graph select{width:auto}
-.fx{border-top:1px solid var(--line);padding:10px 0}
-.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{flex:1 0 auto;min-width:92px}
-.vers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.vers button{height:auto;padding:6px;text-align:left;background:var(--well);border:2px solid transparent}.vers button.sel{border-color:var(--hot)}.vers canvas{display:block;width:100%;height:44px}
-#vact{position:sticky;bottom:0;z-index:3;background:var(--panel);box-shadow:0 0 0 2px var(--panel);padding:10px 0;margin-bottom:-10px}#vact[hidden]{display:none}
-.vers span{font-size:13px;white-space:normal;display:block;min-height:36px;line-height:1.3}
-progress{width:100%;height:8px;accent-color:var(--hot)}
-.issue{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.issue p{color:var(--soft);font-size:14px}.issue button{grid-row:1/3;grid-column:2}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.cards button{height:auto;min-height:62px;padding:8px 12px;text-align:left;white-space:normal;background:var(--well);line-height:1.25}.cards small{display:block;color:var(--soft);font-weight:400;font-size:13px}
-textarea{width:100%;height:46vh;padding:10px;font:13px/1.5 ui-monospace,monospace;resize:vertical}
-dialog{border:0;border-radius:10px;background:var(--panel);color:var(--ink);width:min(720px,calc(100vw - 24px));padding:18px;max-height:calc(100dvh - 24px)}dialog::backdrop{background:#000a}
-label.line{display:flex;gap:10px;align-items:center;min-height:32px}label.line select{flex:1}
-#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;width:max-content;max-width:calc(100vw - 32px);z-index:9}
-#conflict{background:var(--hot);color:var(--onhot);border-radius:8px;padding:10px 14px}#conflict button{color:var(--ink)}
-.hint{font-size:14px;color:var(--soft)}
-@media(max-width:1000px){.work,.top{grid-template-columns:minmax(0,1fr)}.screen canvas{height:170px}.bars{display:none}.read dl{grid-template-columns:repeat(4,auto)}
-header{position:static}#sound{flex:1}#modes{top:0}
-#bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px))}#bar #play{flex:1;height:50px;font-size:17px}#bar button{height:50px}#bar .sq{width:50px}body{padding-bottom:84px}#msg{bottom:84px}#vact{bottom:calc(66px + env(safe-area-inset-bottom,0px))}}
-@media(max-width:560px){header{padding-inline:12px}header h1{display:none}main{padding:10px 12px;gap:10px}.panel{padding:12px}.read{padding:10px 12px}.read dl{gap:6px}.read dd{font-size:16px}
-.layer{grid-template-columns:minmax(0,1fr)}.lane{height:56px;border-left:0}.vers{grid-template-columns:1fr 1fr}
-.ctl,.ctl.simple{grid-template-columns:104px minmax(0,1fr) 78px}.ctl.simple output{font-size:13px}.ctl:not(.simple){grid-template-columns:minmax(0,1fr) 88px 70px;padding:6px 0}.ctl:not(.simple) .lab{grid-column:1/-1}.ctl:not(.simple) select,.ctl:not(.simple) .hint{grid-column:1/3}.ctl .help{grid-column:1/-1}}
+/*STYLE*/
 </style>
 </head>
 <body>
-<header>
+<header id="top">
   <h1>AudioForge</h1>
   <select id="sound" aria-label="Sound"></select>
-  <button id="new" class="main">New</button>
-  <button id="menu" class="sq" aria-label="Sound menu" title="Rename, delete, save, recipe text">⋯</button>
-  <div id="bar">
-    <button id="undo" class="sq" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button><button id="redo" class="sq" aria-label="Redo" title="Redo (Ctrl+Y)">↷</button>
-    <button id="play" class="main" title="Space">Play</button>
-    <button id="take" title="Plays it as the game would, slightly different each time">Random take</button>
-  </div>
+  <button id="new" aria-label="New sound"><i data-icon="plus"></i><span class="wide">New</span></button>
+  <button id="menu" class="sq" aria-label="Sound menu" title="Rename, duplicate, delete, save"><i data-icon="dots"></i></button>
+  <nav id="modes" aria-label="Steps"><button data-m="make">Make</button><button data-m="refine">Refine</button><button data-m="layers">Layers</button><button data-m="export">Export</button></nav>
+  <span class="gap"></span>
+  <button id="undo" class="sq" aria-label="Undo" title="Undo (Ctrl+Z)"><i data-icon="undo"></i></button>
+  <button id="redo" class="sq" aria-label="Redo" title="Redo (Ctrl+Y)"><i data-icon="redo"></i></button>
 </header>
+
+<div id="bar" role="group" aria-label="Playback">
+  <button id="home" class="sq" aria-label="Back to the start" title="Back to the start (Home)"><i data-icon="home"></i></button>
+  <button id="play" aria-label="Play" title="Play or stop (Space)"></button>
+  <button id="cycle" class="sq" aria-label="Play again and again" title="Play again and again while you change things (R)"><i data-icon="loop"></i></button>
+  <output id="clock" aria-label="Position"><b class="num">0.000</b> s</output>
+  <button id="take" title="Plays it as the game would, slightly different each time"><i data-icon="dice"></i><span>Random take</span></button>
+  <div class="edit">
+    <span class="sep"></span>
+    <button class="sq" data-tool="move" aria-label="Move, trim and fade clips" title="Move, trim and fade (1)"><i data-icon="move"></i></button>
+    <button class="sq" data-tool="env" aria-label="Shape loudness on the clips" title="Shape loudness on the clips (2)"><i data-icon="fade"></i></button>
+    <button class="sq" data-tool="draw" aria-label="Draw curves" title="Draw how a setting changes over time (3)"><i data-icon="pencil"></i></button>
+    <button id="snap" title="Clips stick to the grid and to each other. Hold Alt to move freely."><i class="led"></i><span id="snapText">Snap</span></button>
+    <label class="zoom">Zoom <input type="range" id="zoom" min="0" max="1" step="any" title="Double-click to fit everything"></label>
+  </div>
+  <span class="gap"></span>
+  <div class="out" id="out">
+    <div class="meter" data-lvl="*L"><i></i></div><div class="meter" data-lvl="*R"><i></i></div>
+    <div class="scale num" aria-hidden="true"><span>-48</span><span>-36</span><span>-24</span><span>-12</span><span>0 dB</span></div>
+  </div>
+  <div class="lufs num" title="How loud the whole sound feels"><b id="lufs">–</b><span>LUFS loudness</span></div>
+</div>
+
 <main>
   <div id="conflict" class="row" hidden><span class="gap">This sound was changed on disk while you were editing it.</span><button id="theirs">Load the new file</button><button id="mine">Keep my edits</button></div>
-  <section class="top">
-    <div class="screen"><canvas id="screen" aria-label="Waveform and spectrogram of the sound"></canvas></div>
-    <div class="read panel"><dl id="stats"></dl><div class="bars" id="bars"></div></div>
+
+  <section class="view" id="view">
+    <div class="well screen"><canvas id="screen" aria-label="Waveform and spectrogram of the sound"></canvas></div>
+    <div class="read"><dl id="stats"></dl><div class="bars" id="bars"></div></div>
   </section>
-  <nav id="modes" aria-label="Steps"><button data-m="make">Make</button><button data-m="refine">Refine</button><button data-m="layers">Layers</button><button data-m="export">Export</button></nav>
 
   <section class="work" id="m-make">
     <div class="panel"><div class="row"><h2 class="gap">What happens</h2><select id="addPart" aria-label="Add a part"></select></div><div id="parts"></div></div>
@@ -120,7 +63,7 @@ header{position:static}#sound{flex:1}#modes{top:0}
   <section class="work" id="m-refine" hidden>
     <div class="col">
       <div class="panel stack"><h2>Make it…</h2><div class="chips" id="words"></div>
-        <details id="goals"><summary>Set exact goals</summary><div id="goalList"></div><button id="reach" class="main" style="margin-top:8px">Reach these goals</button></details>
+        <details id="goals"><summary>Set exact goals</summary><div id="goalList"></div><button id="reach" class="main">Reach these goals</button></details>
         <div id="work" class="stack" hidden><progress id="prog" max="1"></progress><div class="row"><span id="progText" class="hint gap" role="status"></span><button id="halt">Stop here</button></div></div>
         <div id="ab" class="row" hidden><span id="abText" class="gap"></span><button id="abA">Hear before</button><button id="abB">Hear after</button><button id="abU">Undo</button></div>
       </div>
@@ -135,13 +78,10 @@ header{position:static}#sound{flex:1}#modes{top:0}
     </div>
   </section>
 
-  <section class="work" id="m-layers" hidden>
-    <div class="panel">
-      <div class="row"><h2 class="gap">Layers</h2><select id="add" aria-label="Add layer"></select><button id="shuffle" title="Nudges every unlocked layer">Randomise</button></div>
-      <div id="layers"></div>
-      <p class="hint" style="margin-top:10px">Drag a waveform sideways to move it in time. Locked layers are left alone by the AI and by every automatic change.</p>
-    </div>
-    <div class="panel" id="inspect"></div>
+  <section id="m-layers" hidden>
+    <div id="tl" tabindex="-1" aria-label="Tracks"><div id="tlin"></div></div>
+    <div id="split" role="separator" aria-orientation="horizontal" aria-label="Resize the lower panel" title="Drag to resize"></div>
+    <div id="dev"><div id="devhead"></div><div id="devbody"></div></div>
   </section>
 
   <section class="work" id="m-export" hidden>
@@ -150,18 +90,21 @@ header{position:static}#sound{flex:1}#modes{top:0}
       <label class="line">Sample rate <select id="xRate"><option value="">As in recipe</option><option>22050</option><option>44100</option><option>48000</option></select></label>
       <label class="line"><input type="checkbox" id="xMono"> Mono, for sounds placed in a 3D world</label>
       <label class="line"><input type="checkbox" id="xLayers"> Also each layer as its own file</label>
-      <label class="line"><span class="gap">Random takes, so repeats don't sound the same</span> <input type="number" id="xTakes" min="0" max="50" value="0" style="width:84px"></label>
+      <label class="line"><span class="gap">Random takes, so repeats don't sound the same</span> <input type="number" id="xTakes" min="0" max="50" value="0"></label>
       <div class="stack" id="xFam"><h3>Same sound in other materials</h3><label class="line">Change <select id="xPart"></select></label><p class="hint" id="xWhat"></p><div class="chips" id="xMats"></div><div class="row"><button type="button" id="xOpen">Open these as new sounds</button></div></div>
       <progress id="xProg" max="1" hidden></progress>
       <button class="main" id="xGo">Export</button><p class="hint" id="xInfo"></p></form>
-    <div class="panel stack"><h2>Work with an AI</h2><p class="hint">Copy the recipe text to an AI to change it, then paste the answer here and apply.</p><textarea id="text" spellcheck="false" aria-label="Recipe text"></textarea><p id="textErr" style="color:var(--hot);white-space:pre-wrap" hidden></p>
+    <div class="panel stack"><h2>Work with an AI</h2><p class="hint">Copy the recipe text to an AI to change it, then paste the answer here and apply.</p><textarea id="text" spellcheck="false" aria-label="Recipe text"></textarea><p id="textErr" class="bad" hidden></p>
       <div class="row"><button id="copy">Copy</button><button id="openFile">Open file</button><input type="file" id="file" accept=".json,application/json" hidden><span class="gap"></span><button id="apply" class="main">Apply</button></div></div>
   </section>
 </main>
+
+<div id="pop" role="dialog" tabindex="-1" hidden></div>
+<div id="tip" class="num" aria-hidden="true" hidden></div>
 <div id="msg" role="status" hidden></div>
 <dialog id="dNew"><div class="stack"><div class="row"><h2 class="gap">New sound</h2><button data-close>Close</button></div><h3>Start from an event</h3><div class="cards" id="presets"></div><h3>Start from one part</h3><div class="cards" id="kinds"></div><h3>Start from a bare layer</h3><div class="cards" id="bare"></div></div></dialog>
 <dialog id="dMenu"><form class="stack"><div class="row"><h2 class="gap">This sound</h2><button type="button" data-close>Close</button></div>
-  <label>Name <span class="row"><input type="text" id="nName" maxlength="60" class="gap"><button id="rename">Rename</button></span></label><p id="nErr" style="color:var(--hot)" hidden></p>
+  <label>Name <span class="row"><input type="text" id="nName" maxlength="60" class="gap"><button id="rename">Rename</button></span></label><p id="nErr" class="bad" hidden></p>
   <div class="row"><button type="button" id="save" class="main">Save</button><button type="button" id="dup">Duplicate</button><button type="button" id="revert">Discard my changes</button><button type="button" id="del">Delete</button></div>
   <p class="hint" id="delInfo"></p>
   <label class="line"><input type="checkbox" id="autoplay" checked> Play after every change</label>
@@ -170,380 +113,11 @@ header{position:static}#sound{flex:1}#modes{top:0}
 /*ENGINE*/
 </script>
 <script>
-{
+(() => {
+'use strict';
 /*DATA*/
-const AF = AudioForge, $ = (id) => document.getElementById(id), { METHODS, EFFECTS, PARTS } = AF;
-const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); } e.append(...kids.filter((x) => x !== null && x !== undefined)); return e; };
-const dbl = (x) => JSON.parse(JSON.stringify(x)), colour = (() => { const p = h('i', { hidden: true }); document.body.append(p); return (n) => { p.style.color = `var(${n})`; return getComputedStyle(p).color; }; })();
-const fmt = (x) => { const a = Math.abs(x); return String(+(a >= 1000 ? x.toFixed(0) : a >= 100 ? x.toFixed(1) : a >= 1 ? x.toFixed(2) : x.toFixed(4))); };
-let msgT; const say = (t) => { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { $('msg').hidden = true; }, 3500); };
-const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-
-// ---------- heavy work runs beside the page, so sliders stay smooth
-function host(AF, post) {
-  const cache = new Map(); let halt = 0; const rest = () => new Promise((r) => setTimeout(r));
-  const paint = (s, cols = 240, rows = 120) => { // spectrogram as pixels
-    const m = mix(s.left, s.right), sp = AF.spectrogram(m, s.sampleRate, { frames: cols }), px = new Uint8ClampedArray(cols * rows * 4), f0 = 40, f1 = Math.min(20000, s.sampleRate / 2); let mx = 1e-9; for (const f of sp.frames) for (const v of f) if (v > mx) mx = v;
-    for (let y = 0; y < rows; y++) { const a = f0 * (f1 / f0) ** ((rows - 1 - y) / rows) / sp.binHz, b = f0 * (f1 / f0) ** ((rows - y) / rows) / sp.binHz; for (let x = 0; x < cols; x++) { const f = sp.frames[x]; let v = 0; if (b - a < 1) { const i = Math.floor(a), t = a - i; v = f[i] * (1 - t) + f[i + 1] * t; } else for (let i = Math.floor(a); i <= b && i < f.length; i++) v = Math.max(v, f[i]); const u = Math.max(0, 1 + 20 * Math.log10(v / mx + 1e-9) / 72), k = (y * cols + x) * 4; px[k] = 14 + 240 * Math.min(1, u * 1.25); px[k + 1] = 17 + 238 * Math.max(0, (u - 0.6) * 2.5); px[k + 2] = 19 + 236 * Math.max(0, (u - 0.72) * 3.4) + 30 * u; px[k + 3] = 255; } }
-    return { px, cols, rows, f0, f1 };
-  };
-  const mix = (l, r) => l.map((x, i) => (x + r[i]) / 2), slim = (s) => ({ left: s.left, right: s.right, sampleRate: s.sampleRate, duration: s.duration, loop: s.loop, warnings: s.warnings });
-  const jobs = {
-    render({ recipe, variation, bare }) { const s = AF.render(recipe, { cache, variation }), out = { sound: slim(s) }; if (!bare) { out.stems = {}; for (const l of s.layers) { const t = l.stem(); out.stems[l.id] = mix(t.left, t.right); } const a = AF.analyze({ ...s, layers: [] }); out.stats = a; out.feel = AF.measure(s); out.pic = paint(s); } return out; },
-    problems({ recipe }) { return { list: AF.findProblems(recipe) }; },
-    async tune({ id, recipe, words, goals }) {
-      const g = { ...AF.wordGoals(words || [], AF.measure(AF.render(recipe))), ...goals }; if (!Object.keys(g).length) return { recipe, closeness: 1, same: true };
-      const t = AF.tuner(recipe, g, { seed: Math.floor(Math.random() * 1e6) }), t0 = performance.now(); let shown = t0;
-      while (!t.done && t.tries < 400 && performance.now() - t0 < 15000 && halt !== id) { t.step(); if (performance.now() - shown > 90) { shown = performance.now(); post({ id, progress: Math.max(t.progress * 0.95, t.tries / 400, (shown - t0) / 15000) }); await rest(); } }
-      const o = t.finish(); return { recipe: o.recipe, closeness: o.closeness, same: !o.changed, echo: o.echo };
-    },
-    async variants({ id, recipe, amount, taste }) { const g = AF.variants(recipe, { count: 8, amount, taste, seed: Math.floor(Math.random() * 1e9) }); let v; while (!(v = g.next()).done) { post({ id, progress: v.value }); await rest(); if (halt === id) throw new Error('Stopped.'); } const b = AF.render(recipe); return { list: v.value.map((x) => ({ recipe: x.recipe, sound: slim(x.sound), measure: x.measure })), base: slim(b), now: AF.measure(b) }; },
-    async files({ id, list, takes, layers, bits, mono, sampleRate }) {
-      const out = [], n = list.length * (1 + takes); let k = 0;
-      for (const { name, recipe } of list) for (let v = 0; v <= takes; v++) { const s = AF.render(recipe, { variation: v, sampleRate }); out.push([`${name}${v ? `_${String(v).padStart(2, '0')}` : ''}.wav`, AF.encodeWav(s, { bits, mono })]); if (layers && !v) for (const l of s.layers) out.push([`${name}_layers/${l.id.replace(/[^\w.-]+/g, '_')}.wav`, AF.encodeWav({ ...l.stem(), sampleRate: s.sampleRate, loop: s.loop }, { bits, mono })]); post({ id, progress: ++k / n }); await rest(); }
-      return { files: out };
-    },
-  };
-  return async (m) => { if (m.halt) { halt = m.halt; return; } try { const done = await jobs[m.job](m), move = new Set(), find = (x) => { if (ArrayBuffer.isView(x)) move.add(x.buffer); else if (x && typeof x === 'object') Object.values(x).forEach(find); }; if (m.job !== 'tune' && m.job !== 'problems') find(done); post({ id: m.id, done }, [...move]); } catch (e) { post({ id: m.id, error: e.message }); } };
-}
-function engine() { // a worker where allowed, otherwise the same code on the page
-  const waiting = new Map(); let n = 0, send;
-  const got = (m) => { const w = waiting.get(m.id); if (!w) return; if ('progress' in m) { w.progress?.(m.progress); return; } waiting.delete(m.id); if (m.error) w.no(new Error(m.error)); else w.ok(m.done); };
-  const inline = () => { const run = host(AF, got); return (m) => setTimeout(() => run(m)); };
-  try { const url = URL.createObjectURL(new Blob([$('engine').textContent, `\nself.onmessage = ((run) => (e) => run(e.data))((${host.toString()})(AudioForge, (m, t) => self.postMessage(m, t || [])));`], { type: 'text/javascript' })), w = new Worker(url); w.onmessage = (e) => got(e.data); send = (m) => w.postMessage(m); w.onerror = () => { send = inline(); for (const [, x] of waiting) send(x.msg); }; } catch { send = inline(); }
-  return { run(job, data, progress) { const id = ++n, msg = { id, job, ...data }, p = new Promise((ok, no) => { waiting.set(id, { ok, no, progress, msg }); send(msg); }); p.id = id; return p; }, halt(id) { send({ halt: id }); } };
-}
-const live = engine(), slow = engine();
-
-// ---------- state
-let names = Object.keys(EXAMPLES), current = '', R = null, sel = null, tab = 'sound', mode = 'make', open = null, saved = '', undo = [], redo = [], lastKey = '', lastT = 0, fileVersion = '', folder = 'examples', helpOn = false, taste = null, prefs = { auto: true, volume: 0.8, ...store.get('audioforge:prefs') };
-const drafts = {}, versions = {}, key = () => `audioforge:${folder}`, text = () => AF.recipeToText(R), dirty = () => text() !== saved;
-const api = async (path, opt) => { const r = await fetch(path, opt), j = await r.json(); if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status }); return j; };
-
-function keepDraft() { if (!R) return; if (dirty()) drafts[current] = { text: text(), base: saved, version: fileVersion }; else delete drafts[current]; store.set(key(), { drafts, current, mode }); listSounds(); }
-function listSounds() {
-  const all = [...new Set([...names, ...Object.keys(drafts), current])].filter(Boolean).sort();
-  $('sound').replaceChildren(...all.map((n) => h('option', { value: n, textContent: (drafts[n] ? '• ' : '') + n, selected: n === current }))); listUndo();
-}
-async function load(name, { fresh = false } = {}) {
-  let base = '', v = '';
-  if (SERVER && names.includes(name)) { try { const f = await api(`/api/recipe?name=${encodeURIComponent(name)}`); base = f.text; v = f.version; } catch (e) { if (!drafts[name]) { say(e.message); return false; } } }
-  else if (EXAMPLES[name]) base = AF.recipeToText(AF.fillRecipe(EXAMPLES[name]));
-  let r; const d = fresh ? null : drafts[name];
-  try { r = JSON.parse(d ? d.text : base); const c = AF.validateRecipe(r); if (c.errors.length) throw new Error(c.errors[0]); } catch (e) { say(`${name} can't be opened: ${e.message}`); listSounds(); return false; }
-  current = name; R = AF.fillRecipe(r); undo = []; redo = []; lastKey = ''; take = 0; versionsList = []; pickN = -1; $('ab').hidden = true; mats = famPart = null; aims = {};
-  saved = ''; try { if (base) saved = AF.recipeToText(AF.fillRecipe(JSON.parse(base))); } catch {} fileVersion = d ? d.version : v; if (fresh) delete drafts[name];
-  $('conflict').hidden = !(SERVER && d && v && d.version !== v);
-  if (!R.layers.some((l) => l.id === sel)) sel = R.layers[0]?.id ?? '*'; if (!R.parts.some((p) => p.id === open)) open = R.parts[0]?.id ?? null; keepDraft(); drawAll(); update(); return true;
-}
-// Every edit goes through here. Edits with the same key close together undo as one.
-function edit(k, fn, { redraw = true } = {}) {
-  const snap = JSON.stringify(R), now = performance.now(); fn();
-  if (JSON.stringify(R) === snap) return;
-  if (!k || k !== lastKey || now - lastT > 900) { undo.push(snap); if (undo.length > 200) undo.shift(); } lastKey = k; lastT = now; redo = [];
-  if (redraw) drawAll(); changed();
-}
-let saveT; function changed() { take = 0; $('ab').hidden = true; clearTimeout(saveT); saveT = setTimeout(keepDraft, 250); listUndo(); update(); }
-const listUndo = () => { $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; };
-function step(from, to) { if (!from.length) return; to.push(JSON.stringify(R)); R = JSON.parse(from.pop()); lastKey = ''; if (sel !== '*' && !R.layers.some((l) => l.id === sel)) sel = R.layers[0]?.id ?? '*'; drawAll(); changed(); auto(); }
-
-// ---------- sound
-let ctx, vol, node, pic = null, sound = null, stems = {}, feel = null, stale = true, busy = false, timer = 0, take = 0, playAt = 0, playing = false, wantPlay = false, freeze = 0;
-function update() { stale = true; if (busy || timer) return; timer = setTimeout(() => { timer = 0; compute(); }, 30); }
-async function compute() {
-  busy = true; stale = false;
-  try { const o = await live.run('render', { recipe: R, variation: take }); sound = o.sound; stems = o.stems; feel = o.feel; pic = o.pic; drawLanes(); drawScreen(); readouts(o.stats); }
-  catch (e) { say(e.message); wantPlay = false; }
-  busy = false; if (stale) { update(); return; } if (wantPlay) { wantPlay = false; play(sound); } if (mode === 'refine') refineLater();
-}
-function readouts(a) {
-  $('stats').replaceChildren(...[['Loudness', `${a.loudnessLUFS} LUFS`], ['Length', `${+a.duration.toFixed(2)} s`], ['Peak', `${a.peakDb} dB`], ['Brightness', a.brightnessHz > 999 ? `${(a.brightnessHz / 1000).toFixed(1)} kHz` : `${a.brightnessHz} Hz`]].map(([k, v]) => h('div', {}, h('dt', { textContent: k }), h('dd', { textContent: v }))));
-  const b = a.bandPercent; $('bars').replaceChildren(...[['Sub', b.sub], ['Bass', b.bass], ['Low', b.lowMid], ['Mid', b.mid], ['High', b.high], ['Air', b.air]].map(([k, v]) => h('div', { title: `${k} ${v}%` }, h('i', { style: `height:${Math.round(v * 0.4)}px` }), k)));
-}
-const wake = () => { ctx ??= new (window.AudioContext || window.webkitAudioContext)(); if (!vol) { vol = ctx.createGain(); vol.connect(ctx.destination); } vol.gain.value = prefs.volume; ctx.resume(); };
-function play(s = sound) {
-  if (s === sound && (busy || timer || stale)) { wantPlay = true; return; } if (!s) return;
-  wake(); stop(); const b = ctx.createBuffer(2, s.left.length, s.sampleRate); b.copyToChannel(s.left, 0); b.copyToChannel(s.right, 1);
-  const n = ctx.createBufferSource(); n.buffer = b; n.loop = s.loop; n.connect(vol); n.onended = () => { if (node === n) { playing = false; label(); drawScreen(); } }; n.start(); node = n; playAt = ctx.currentTime; playing = s === sound; ringing = s.loop; label(); requestAnimationFrame(head);
-}
-let ringing = false; const label = () => { $('play').textContent = node && ringing ? 'Stop' : 'Play'; };
-function stop() { if (node) { const n = node; node = null; try { n.stop(); } catch {} } playing = ringing = false; label(); }
-function head() { if (!playing) return; drawScreen(true); requestAnimationFrame(head); }
-const auto = (force) => { if (prefs.auto || force === true) { wantPlay = true; update(); } };
-async function hear(recipe) { wake(); try { const o = await live.run('render', { recipe, variation: 0, bare: true }); play(o.sound); } catch (e) { say(e.message); } }
-
-// ---------- drawing
-function fit(c) { const d = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, hh = c.clientHeight; if (c.width !== Math.round(w * d) || c.height !== Math.round(hh * d)) { c.width = Math.round(w * d); c.height = Math.round(hh * d); } const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, hh); return [g, w, hh]; }
-function wave(g, x, x0, w, y, hh, len, col) { g.fillStyle = col; const n = x.length; for (let i = 0; i < w; i++) { const a = Math.floor(i / w * len), b = Math.max(a + 1, Math.floor((i + 1) / w * len)); if (a >= n) break; let lo = 0, hi = 0; const st = Math.max(1, Math.floor((b - a) / 60)); for (let j = a; j < b && j < n; j += st) { const v = x[j]; if (v < lo) lo = v; if (v > hi) hi = v; } g.fillRect(x0 + i, y - hi * hh, 1, Math.max(1, (hi - lo) * hh)); } }
-let still = null, stillFor = null;
-function drawScreen(quick) {
-  const c = $('screen'); if (!sound || !c.clientWidth) return; const [g, w, H] = fit(c), L = 38, W = w - L, wh = H * 0.32, top = wh + 14, sh = H - top - 22;
-  if (!quick || stillFor !== sound || still.width !== c.width) {
-    const o = still = document.createElement('canvas'); stillFor = sound; o.width = c.width; o.height = c.height; const q = o.getContext('2d'), d = c.width / w; q.scale(d, d);
-    const m = sound.left.map((x, i) => (x + sound.right[i]) / 2); wave(q, m, L, W, 6 + wh / 2, wh / 2, m.length, '#fff');
-    const f0 = pic?.f0 ?? 40, f1 = pic?.f1 ?? 20000; if (pic) { const t = document.createElement('canvas'); t.width = pic.cols; t.height = pic.rows; t.getContext('2d').putImageData(new ImageData(pic.px, pic.cols, pic.rows), 0, 0); q.drawImage(t, L, top, W, sh); }
-    q.font = '12px Inter,sans-serif'; q.fillStyle = '#b8c2c9'; q.textAlign = 'right'; for (const [f, s] of [[100, '100'], [1000, '1k'], [10000, '10k']]) if (f < f1) { const y = top + sh * (1 - Math.log(f / f0) / Math.log(f1 / f0)); q.fillText(s, L - 6, y + 4); q.globalAlpha = 0.3; q.fillRect(L, y, W, 1); q.globalAlpha = 1; }
-    const D = sound.duration, st = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10].find((s) => D / s <= W / 60) || 20; q.textAlign = 'left'; for (let s = 0; s < D; s += st) { const x = L + s / D * W; if (x < w - 34) q.fillText(`${+s.toFixed(2)}s`, x + 2, H - 7); q.fillRect(x, H - 20, 1, 5); }
-  }
-  g.drawImage(still, 0, 0, w, H);
-  if (playing && ctx) { let t = ctx.currentTime - playAt; if (sound.loop) t %= sound.duration; if (t < sound.duration) { g.fillStyle = '#ff5a4d'; g.fillRect(L + t / sound.duration * W, 0, 2, H - 20); } }
-}
-const span = () => freeze || Math.max(0.05, sound?.duration || 1);
-function drawLanes() { for (const c of document.querySelectorAll('.lane canvas')) { const id = c.dataset.id, l = R.layers.find((x) => x.id === id); if (!l || !c.clientWidth) continue; const [g, w, H] = fit(c), s = stems[id]; if (s) { let p = 1e-6; for (const x of s) p = Math.max(p, Math.abs(x)); wave(g, s, 0, w, H / 2, H / 2 * 0.9 * Math.min(1 / p, 1 / Math.max(p, 0.15)), span() * sound.sampleRate, colour(id === sel ? '--hot' : '--ink')); } g.fillStyle = colour('--soft'); g.fillRect(l.start / span() * w, 0, 1, H); } }
-
-// ---------- layers
-function drawLayers() {
-  const rows = R.layers.map((l) => {
-    const flip = (k, t, title) => h('button', { textContent: t, title, className: l[k] ? 'on' : '', 'aria-pressed': String(!!l[k]), onclick: () => { edit('', () => { l[k] = !l[k]; }); if (k !== 'locked') auto(); } });
-    const lane = h('div', { className: 'lane', title: 'Drag to move in time' }, h('canvas', { 'data-id': l.id }));
-    lane.addEventListener('pointerdown', (e) => { if (e.button) return; const x0 = e.clientX, s0 = l.start, w = lane.clientWidth; let moved = false; choose(l.id, true); freeze = span();
-      const move = (v) => { if (!moved && Math.abs(v.clientX - x0) < 4) return; moved = true; edit(`drag${l.id}`, () => { l.start = Math.max(0, Math.min(30, +(s0 + (v.clientX - x0) / w * freeze).toFixed(3))); }, { redraw: false }); };
-      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); freeze = 0; if (moved) { drawInspect(); auto(); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); });
-    return h('div', { className: `layer${sel === l.id ? ' sel' : ''}${l.mute ? ' off' : ''}`, 'data-id': l.id }, h('div', { className: 'hd' },
-      h('button', { className: 'pickl', onclick: () => choose(l.id) }, l.name, h('small', { textContent: l.part ? `${METHODS[l.method].label}, from ${partName(l.part)}` : METHODS[l.method].label })),
-      h('div', { className: 'btns' }, flip('mute', 'Mute', 'Silence this layer'), flip('solo', 'Solo', 'Hear only this layer'), flip('locked', 'Lock', 'The AI and Randomise leave it alone')),
-      h('input', { type: 'range', min: -40, max: 12, step: 0.5, value: l.gain, 'aria-label': `Level of ${l.name}`, title: 'Level', oninput: (e) => edit(`g${l.id}`, () => { l.gain = +e.target.value; }, { redraw: false }), onchange: () => { drawInspect(); auto(); } })), lane);
-  });
-  rows.push(h('div', { className: `layer${sel === '*' ? ' sel' : ''}`, 'data-id': '*', style: 'grid-template-columns:1fr' }, h('div', { className: 'hd' }, h('button', { className: 'pickl', onclick: () => choose('*') }, 'Master', h('small', { textContent: 'Final level, shared effects, looping, variation' })))));
-  $('layers').replaceChildren(...rows); seat();
-}
-const inspector = $('inspect'), narrow = matchMedia('(max-width:1000px)'); // on a phone, a layer's settings open right under it
-function seat() { const row = [...document.querySelectorAll('.layer')].find((e) => e.dataset.id === sel); if (narrow.matches && row) row.after(inspector); else $('m-layers').append(inspector); }
-narrow.addEventListener('change', () => { seat(); drawInspect(); });
-function choose(id, soft) { if (sel === id && soft) return; sel = id; for (const e of document.querySelectorAll('.layer')) e.classList.toggle('sel', e.dataset.id === id); seat(); drawInspect(); drawLanes(); }
-
-// ---------- controls
-const toU = (d, v) => (d.log ? (d.min > 0 ? Math.log(v / d.min) / Math.log(d.max / d.min) : Math.cbrt((v - d.min) / (d.max - d.min))) : (v - d.min) / (d.max - d.min));
-const fromU = (d, u) => { const v = d.log ? (d.min > 0 ? d.min * (d.max / d.min) ** u : d.min + (d.max - d.min) * u ** 3) : d.min + (d.max - d.min) * u; return d.type === 'int' ? Math.round(v) : +v.toPrecision(4); };
-let uid = 0;
-const wordOf = (d, v) => d.words[Math.round((v - d.min) / (d.max - d.min) * (d.words.length - 1))];
-// at() gives the object that holds the value now; put() changes it. Parts use put() to rebuild their layers.
-function control(d, at, k, path, { span: len = () => 1, put = (n, x) => { at()[n] = x; }, simple = false } = {}) {
-  const id = `c${++uid}`, obj = at(), v = obj[k], set = (x, o) => edit(path, () => put(k, x), o), box = h('div', { className: `ctl${simple ? ' simple' : ''}` }), curve = AF.isCurve(v);
-  const label = h('label', { className: 'lab', htmlFor: id, title: d.help }, d.label, d.unit ? h('small', { textContent: ` ${d.unit}` }) : null), help = h('div', { className: 'help', textContent: d.help });
-  if (d.type === 'enum') box.append(label, h('select', { id, onchange: (e) => { set(e.target.value); if (e.target.value === 'layer' && obj.sourceLayer === '') { const o = R.layers.find((x) => x.id !== sel && x.params.source !== 'layer'); if (o) edit(path, () => put('sourceLayer', o.id)); } auto(); } }, ...d.options.map((x) => h('option', { value: x, textContent: x, selected: x === String(v) }))));
-  else if (d.type === 'bool') box.append(label, h('input', { type: 'checkbox', id, checked: v, onchange: (e) => { set(e.target.checked); auto(); } }));
-  else if (d.type === 'layer') box.append(label, h('select', { id, onchange: (e) => { set(e.target.value); auto(); } }, h('option', { value: '', textContent: 'Choose a layer' }), ...R.layers.filter((l) => l.id !== sel).map((l) => h('option', { value: l.id, textContent: l.name, selected: l.id === v }))));
-  else if (d.type === 'list') { const t = h('input', { type: 'text', id, style: 'grid-column:2/5;width:100%', value: v.map((r) => r.join(' ')).join(', '), placeholder: 'ratio level ring, ...', onchange: () => { const rows = t.value.split(',').map((r) => r.trim().split(/\s+/).filter(Boolean).map(Number)).filter((r) => r.length); if (rows.some((r) => r.length > 3 || r.some((x) => !(x >= 0)) || !(r[0] > 0))) { say('Write rows such as: 1 1 1, 2.7 0.6 0.7'); return; } set(rows); auto(); } }); box.append(label, t); }
-  else {
-    if (d.words) { const o = h('output', { textContent: wordOf(d, v), htmlFor: id }), r = h('input', { type: 'range', id, min: d.min, max: d.max, step: 0.01, value: v, title: 'Double-click for the default', oninput: () => { o.textContent = wordOf(d, +r.value); r.setAttribute('aria-valuetext', o.textContent); set(+r.value, { redraw: false }); }, onchange: () => { redrawFor(d, k); auto(); }, ondblclick: () => { set(d.def); auto(); } }); box.append(label, r, o); }
-    else if (curve) box.append(h('span', { className: 'lab', title: d.help }, d.label, d.unit ? h('small', { textContent: ` ${d.unit}` }) : null), h('span', { className: 'hint', style: 'grid-column:2/4', textContent: 'Changes over time' }));
-    else {
-      const n = h('input', { type: 'number', step: 'any', value: fmt(v), 'aria-label': `${d.label} value`, onchange: () => { const x = Number(n.value); if (n.value === '' || !Number.isFinite(x)) { n.value = fmt(at()[k]); return; } const y = Math.min(d.max, Math.max(d.min, d.type === 'int' ? Math.round(x) : x)); set(y, { redraw: !!d.shape }); n.value = fmt(y); r.value = toU(d, y) * 1000; auto(); } });
-      const r = h('input', { type: 'range', id, min: 0, max: 1000, step: 'any', value: toU(d, v) * 1000, title: 'Double-click for the default', oninput: () => { const x = fromU(d, r.value / 1000); n.value = fmt(x); set(x, { redraw: false }); }, onchange: () => { redrawFor(d, k); auto(); }, ondblclick: () => { set(d.def); auto(); } }); box.append(label, r, n);
-    }
-    if (d.auto && !simple) box.append(h('button', { className: `cv${curve ? ' on' : ''}`, textContent: 'Curve', 'aria-pressed': String(curve), title: curve ? 'Back to one value' : 'Change this over time', onclick: () => { set(curve ? v.points[0][1] : { curve: d.log ? 'exp' : 'linear', points: [[0, v], [+Math.max(0.05, len() * 0.7).toFixed(3), fromU(d, Math.max(0, toU(d, v) * 0.6))]] }); auto(); } }));
-    if (curve) box.append(curveEditor(d, v, path, len));
-  }
-  box.append(help); return box;
-}
-function dragOn(c, start, move, end) { c.addEventListener('pointerdown', (e) => { const at = (v) => { const r = c.getBoundingClientRect(); return [v.clientX - r.left, v.clientY - r.top]; }; if (e.button || start(...at(e)) === false) return; e.preventDefault(); c.setPointerCapture(e.pointerId); const m = (v) => move(...at(v)), u = () => { c.removeEventListener('pointermove', m); c.removeEventListener('pointerup', u); c.removeEventListener('pointercancel', u); end(); }; c.addEventListener('pointermove', m); c.addEventListener('pointerup', u); c.addEventListener('pointercancel', u); }); }
-const pics = []; // graphs to draw once they are on the page
-function curveEditor(d, v, path, len) {
-  let pick = 0, T = 0; const c = h('canvas', { 'aria-label': `${d.label} curve` }), P = 12, area = () => [c.clientWidth - 2 * P, c.clientHeight - 2 * P], sizeT = () => { T = Math.max(len(), v.points[v.points.length - 1][0] * 1.05, 0.02); };
-  sizeT(); const xy = ([t, y]) => { const [w, H] = area(); return [P + t / T * w, P + (1 - toU(d, Math.min(d.max, Math.max(d.min, y)))) * H]; };
-  const ti = h('input', { type: 'number', step: 'any', min: 0, 'aria-label': 'Point time' }), vi = h('input', { type: 'number', step: 'any', 'aria-label': 'Point value' }), del = h('button', { type: 'button', textContent: 'Remove point' });
-  const draw = () => { const [g, w, H] = fit(c); if (!w) return; g.strokeStyle = colour('--ink'); g.lineWidth = 2; g.beginPath(); for (let x = 0; x <= w - 2 * P; x += 2) { const [a, b] = xy([x / (w - 2 * P) * T, AF.curveAt(v, x / (w - 2 * P) * T)]); x ? g.lineTo(a, b) : g.moveTo(a, b); } g.stroke(); v.points.forEach((p, i) => { const [a, b] = xy(p); g.beginPath(); g.arc(a, b, i === pick ? 7 : 5, 0, 7); g.fillStyle = colour(i === pick ? '--hot' : '--ink'); g.fill(); }); g.font = '12px Inter,sans-serif'; g.fillStyle = colour('--soft'); g.textAlign = 'right'; g.fillText(`${fmt(T)} s`, w - P, H - 2); ti.value = fmt(v.points[pick][0]); vi.value = fmt(v.points[pick][1]); del.disabled = v.points.length < 2; };
-  const put = (t, y) => edit(path, () => { const a = v.points[pick - 1]?.[0] ?? 0, b = v.points[pick + 1]?.[0] ?? 60; v.points[pick] = [+Math.min(b, Math.max(a, t)).toFixed(4), Math.min(d.max, Math.max(d.min, y))]; }, { redraw: false });
-  dragOn(c, (x, y) => { let best = 18, hit = -1; v.points.forEach((p, i) => { const [a, b] = xy(p), q = Math.hypot(a - x, b - y); if (q < best) { best = q; hit = i; } }); if (hit < 0) { const [w, H] = area(), t = Math.max(0, Math.min(T, (x - P) / w * T)); hit = v.points.findIndex((p) => p[0] > t); if (hit < 0) hit = v.points.length; edit('', () => v.points.splice(hit, 0, [+t.toFixed(4), fromU(d, Math.max(0, Math.min(1, 1 - (y - P) / H)))]), { redraw: false }); lastKey = path; } pick = hit; draw(); },
-    (x, y) => { const [w, H] = area(); put((x - P) / w * T, fromU(d, Math.max(0, Math.min(1, 1 - (y - P) / H)))); draw(); }, () => { sizeT(); draw(); auto(); });
-  ti.onchange = vi.onchange = () => { const a = Number(ti.value), b = Number(vi.value); if (Number.isFinite(a) && Number.isFinite(b)) put(a, b); sizeT(); draw(); auto(); };
-  del.onclick = () => { edit('', () => v.points.splice(pick, 1), { redraw: false }); pick = Math.max(0, pick - 1); sizeT(); draw(); auto(); };
-  pics.push(draw); return h('div', { className: 'graph' }, c, h('div', { className: 'row' }, ti, 's', vi, d.unit || '', del, h('select', { 'aria-label': 'Curve shape', onchange: (e) => { edit('', () => { v.curve = e.target.value; }, { redraw: false }); draw(); auto(); } }, ...AF.CURVES.map((x) => h('option', { value: x, textContent: x, selected: x === (v.curve || 'exp') })))), h('p', { className: 'hint', textContent: 'Click to add a point, drag to move it.' }));
-}
-function envGraph(l) {
-  const e = l.env, c = h('canvas', { 'aria-label': 'Envelope' }), P = 12; let T = 1, hit = 0; const size = () => { T = Math.max(0.03, AF.envLength(e) * 1.12); }; size();
-  const pts = () => { const a = e.attack, b = a + e.hold, q = b + e.decay; return [[a, 1], [b, 1], [q, e.sustain], ...(e.sustain > 0 ? [[q + e.sustainTime, e.sustain], [q + e.sustainTime + e.release, 0]] : [])]; };
-  const X = (t) => P + t / T * (c.clientWidth - 2 * P), Y = (y) => P + (1 - y) * (c.clientHeight - 2 * P);
-  const draw = () => { const [g, w, H] = fit(c); if (!w) return; g.beginPath(); g.moveTo(X(0), Y(0)); for (let x = 0; x <= w - 2 * P; x++) g.lineTo(P + x, Y(AF.envAt(e, x / (w - 2 * P) * T))); g.lineTo(X(T), Y(0)); g.globalAlpha = 0.15; g.fillStyle = colour('--ink'); g.fill(); g.globalAlpha = 1; g.strokeStyle = colour('--ink'); g.lineWidth = 2; g.stroke(); pts().forEach(([t, y], i) => { g.beginPath(); g.arc(X(t), Y(y), 6, 0, 7); g.fillStyle = colour(i === hit ? '--hot' : '--ink'); g.fill(); }); g.font = '12px Inter,sans-serif'; g.fillStyle = colour('--soft'); g.textAlign = 'right'; g.fillText(`${fmt(T)} s`, w - P, 12); };
-  dragOn(c, (x, y) => { let best = 26; hit = -1; pts().forEach(([t, v], i) => { const q = Math.hypot(X(t) - x, Y(v) - y); if (q <= best) { best = q; hit = i; } }); draw(); return hit >= 0; }, (x, y) => { const t = Math.max(0, (x - P) / (c.clientWidth - 2 * P) * T), p = pts(), prev = hit ? p[hit - 1][0] : 0, L = Math.round(Math.max(0, t - prev) * 1e4) / 1e4; edit(`env${l.id}`, () => { const k = ['attack', 'hold', 'decay', 'sustainTime', 'release'][hit]; e[k] = Math.min(AF.ENV[k].max, Math.max(AF.ENV[k].min, L)); if (hit === 2 || hit === 3) e.sustain = +Math.max(hit === 3 ? 0.02 : 0, Math.min(1, 1 - (y - P) / (c.clientHeight - 2 * P))).toFixed(2); if (e.sustain < 0.02) e.sustain = 0; }, { redraw: false }); draw(); }, () => { drawInspect(); auto(); });
-  pics.push(draw); return h('div', { className: 'graph' }, c);
-}
-const controls = (defs, at, path, opt) => Object.entries(defs).filter(([, d]) => AF.isVisible(d, at())).map(([k, d]) => control(d, at, k, `${path}.${k}`, opt));
-const redrawFor = (d, k) => { if (k === 'voices') drawInspect(); if (mode === 'make') drawMake(); };
-function effects(list, path, len) {
-  const act = (fn) => { edit('', fn); auto(); };
-  return [...list.map((e, i) => h('div', { className: 'fx' }, h('div', { className: 'row' }, h('h3', { className: 'gap', textContent: EFFECTS[e.type].label }), h('button', { textContent: e.bypass ? 'Off' : 'On', className: e.bypass ? '' : 'on', 'aria-pressed': String(!e.bypass), onclick: () => act(() => { if (e.bypass) delete e.bypass; else e.bypass = true; }) }), h('button', { className: 'sq', textContent: '↑', 'aria-label': 'Move up', disabled: !i, onclick: () => act(() => list.splice(i - 1, 0, list.splice(i, 1)[0])) }), h('button', { textContent: 'Remove', onclick: () => act(() => list.splice(i, 1)) })), h('p', { className: 'hint', textContent: EFFECTS[e.type].help }), ...controls(EFFECTS[e.type].params, () => e, `${path}${i}${e.type}`, { span: len }))),
-    h('select', { 'aria-label': 'Add effect', style: 'margin-top:10px', onchange: (ev) => act(() => list.push(AF.createEffect(ev.target.value))) }, h('option', { value: '', textContent: 'Add effect…' }), ...Object.entries(EFFECTS).map(([k, x]) => h('option', { value: k, textContent: x.label })))];
-}
-function drawInspect() {
-  if (mode !== 'layers') return;
-  const box = inspector, l = R.layers.find((x) => x.id === sel); pics.length = 0; box.classList.toggle('helpon', helpOn);
-  const helpB = h('button', { textContent: 'Explain', className: helpOn ? 'on' : '', 'aria-pressed': String(helpOn), title: 'Show what each control does', onclick: () => { helpOn = !helpOn; drawInspect(); } });
-  const tabs = (list) => { if (!list.some(([k]) => k === tab)) tab = list[0][0]; return h('div', { className: 'tabs' }, ...list.map(([k, t]) => h('button', { textContent: t, className: tab === k ? 'on' : '', 'aria-pressed': String(tab === k), onclick: () => { tab = k; drawInspect(); } }))); };
-  let out;
-  if (!l) {
-    out = [h('div', { className: 'row' }, h('h2', { className: 'gap', textContent: 'Master' }), helpB), tabs([['level', 'Level and loop'], ['mfx', 'Effects'], ['vary', 'Variation']])];
-    if (tab === 'level') out.push(...controls(AF.MASTER, () => R.master, 'master'), control({ type: 'int', label: 'Seed', unit: '', min: 0, max: 9999, def: 1, help: 'Changes all random detail.' }, () => R, 'seed', 'seed'));
-    if (tab === 'mfx') out.push(...effects(R.master.effects, 'mfx', () => sound?.duration || 1));
-    if (tab === 'vary') out.push(h('p', { className: 'hint', textContent: 'How different each random take is. Try it with Random take.' }), ...controls(AF.VARIATION, () => R.variation, 'vary'));
-  } else {
-    const len = () => AF.envLength(l.env), act = (fn) => { edit('', fn); auto(); }, i = R.layers.indexOf(l);
-    out = [h('div', { className: 'row' }, h('input', { type: 'text', value: l.name, 'aria-label': 'Layer name', maxLength: 60, style: 'flex:1 1 140px;font-weight:600', onchange: (e) => edit('', () => { l.name = e.target.value || l.id; }) }),
-      h('select', { 'aria-label': 'Method', onchange: (e) => act(() => { const n = AF.createLayer(e.target.value, l.id), f = l.params.freq; l.method = n.method; l.params = n.params; l.env = n.env; l.mods = []; delete l.part; if (typeof f === 'number' && 'freq' in n.params) l.params.freq = f; }) }, ...Object.entries(METHODS).map(([k, m]) => h('option', { value: k, textContent: m.label, selected: k === l.method }))), helpB),
-      h('div', { className: 'row', style: 'margin-top:8px' }, h('button', { textContent: 'Hear alone', onclick: () => hear({ ...R, layers: R.layers.map((x) => ({ ...x, solo: false, mute: x.id !== l.id })) }) }), h('button', { textContent: 'Randomise layer', disabled: !!l.locked, onclick: () => act(() => { const m = AF.mutateRecipe(R, 0.4, Math.random() * 1e9, l.id).layers[i]; l.params = m.params; l.env = m.env; }) }), h('button', { textContent: 'Duplicate', onclick: () => act(() => { const c = dbl(l); c.id = freeId(l.id.replace(/_\d+$/, '')); c.name = `${l.name} copy`; delete c.part; R.layers.splice(i + 1, 0, c); sel = c.id; }) }), h('button', { textContent: 'Move up', disabled: !i, onclick: () => edit('', () => R.layers.splice(i - 1, 0, R.layers.splice(i, 1)[0])) }), h('button', { textContent: 'Delete', onclick: () => { if (R.layers.some((x) => x.method === 'granular' && x.params.source === 'layer' && x.params.sourceLayer === l.id)) { say('Another layer is made from this one. Mute it instead.'); return; } act(() => { R.layers.splice(i, 1); sel = R.layers[Math.min(i, R.layers.length - 1)]?.id ?? '*'; }); say('Layer deleted. Undo brings it back.'); } })),
-      h('p', { className: 'hint', style: 'margin-top:8px', textContent: METHODS[l.method].help }), tabs([['sound', 'Sound'], ['env', 'Envelope'], ['fx', `Effects${l.effects.length ? ` ${l.effects.length}` : ''}`], ['place', 'Placement'], ['move', 'Wobble']])];
-    if (tab === 'sound') out.push(...controls(METHODS[l.method].params, () => l.params, `p${l.id}`, { span: len }));
-    if (tab === 'env') out.push(envGraph(l), ...Object.entries(AF.ENV).filter(([k]) => l.env.sustain > 0 || !['sustainTime', 'release'].includes(k)).map(([k, d]) => control({ ...d, shape: true }, () => l.env, k, `e${l.id}${k}`)));
-    if (tab === 'fx') out.push(...effects(l.effects, `fx${l.id}`, len));
-    if (tab === 'place') out.push(...controls(AF.LAYER, () => l, `l${l.id}`), h('div', { className: 'ctl' }, h('label', { textContent: 'Reverse', htmlFor: 'rev' }), h('input', { type: 'checkbox', id: 'rev', checked: !!l.reverse, onchange: (e) => act(() => { l.reverse = e.target.checked; }) })), h('h3', { textContent: 'Repeat', style: 'margin-top:12px' }), ...controls(AF.REPEAT, () => l.repeat, `r${l.id}`));
-    if (tab === 'move') { const can = [['level', { label: 'Level' }], ...Object.entries(METHODS[l.method].params).filter(([, d]) => d.auto && AF.isVisible(d, l.params))]; out.push(h('p', { className: 'hint', textContent: 'Makes a setting swing up and down, for vibrato, flutter and unsteady motion.' }), ...l.mods.map((m, j) => h('div', { className: 'fx' }, h('div', { className: 'row' }, h('select', { className: 'gap', 'aria-label': 'Setting', onchange: (e) => act(() => { m.param = e.target.value; }) }, ...[['level', { label: 'Level' }], ...Object.entries(METHODS[l.method].params).filter(([, d]) => d.auto)].map(([k, d]) => h('option', { value: k, textContent: d.label, selected: k === m.param }))), h('button', { textContent: 'Remove', onclick: () => act(() => l.mods.splice(j, 1)) })), ...controls(AF.MOD, () => m, `m${l.id}${j}`)))); if (can.length) out.push(h('button', { textContent: 'Add wobble', style: 'margin-top:10px', onclick: () => act(() => l.mods.push({ param: can[0][0], wave: 'sine', rate: 6, depth: 0.1 })) })); }
-  }
-  box.replaceChildren(...out); pics.forEach((f) => f());
-}
-const freeId = (b) => { let n = 2, id = b; while (R.layers.some((l) => l.id === id)) id = `${b}_${n++}`; return id; };
-function drawAll() { const f = document.activeElement?.id; if (mode === 'make') drawMake(); if (mode === 'refine') drawGoals(); if (mode === 'layers') { drawLayers(); drawInspect(); drawLanes(); } if (mode === 'export') drawExport(); if (f) $(f)?.focus?.({ preventScroll: true }); }
-function setMode(m) { mode = m; for (const b of document.querySelectorAll('#modes button')) { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); $(`m-${b.dataset.m}`).hidden = !on; } store.set(key(), { drafts, current, mode }); if (R) { drawAll(); if (m === 'refine') refineLater(); } const nav = $('modes'), top = nav.parentElement.offsetTop + document.querySelector('.top').offsetTop + document.querySelector('.top').offsetHeight; if (scrollY > top) scrollTo(0, top); }
-
-// ---------- make
-let varyOpen = false;
-const partTitle = (p) => (p.id.replace(/\d+$/, '') === p.kind ? PARTS[p.kind].label + (p.id.match(/\d+$/) ? ` ${p.id.match(/\d+$/)[0]}` : '') : p.id[0].toUpperCase() + p.id.slice(1).replace(/_/g, ' ')), partName = (id) => { const p = R.parts.find((x) => x.id === id); return p ? partTitle(p).toLowerCase() : id; };
-const setParts = (fn, master) => { const p = dbl(R.parts); fn?.(p); R = AF.rebuild(R, p, master); if (sel !== '*' && !R.layers.some((l) => l.id === sel)) sel = R.layers[0]?.id ?? '*'; };
-function drawMake() {
-  const focus = document.activeElement?.closest?.('.ctl')?.dataset.k;
-  $('parts').replaceChildren(...R.parts.map((p, i) => {
-    const P = PARTS[p.kind], on = open === p.id, sum = (partTitle(p).startsWith(P.label) ? [] : [P.label.toLowerCase()]).concat(['material', 'surface', 'liquid'].filter((k) => p[k]).map((k) => p[k]), p.size !== undefined ? [k2(P.params.size, p.size)] : [], p.start ? [`at ${fmt(p.start)} s`] : []).join(', ');
-    return h('div', { className: 'part' }, h('div', { className: 'row', style: 'flex-wrap:nowrap' }, h('button', { className: 'fold gap', 'aria-expanded': String(on), onclick: () => { open = on ? null : p.id; drawMake(); } }, partTitle(p), h('small', { textContent: on ? P.help : sum })), h('button', { className: 'sq', textContent: '▷', 'aria-label': `Hear only ${partTitle(p)}`, title: 'Hear only this part', onclick: () => hear({ ...R, layers: R.layers.map((l) => ({ ...l, solo: false, mute: l.mute || l.part !== p.id })) }) }), h('button', { textContent: 'Remove', onclick: () => { edit('', () => setParts((x) => x.splice(i, 1))); auto(); } })),
-      ...(on ? [...Object.entries(P.params).filter(([, d]) => AF.isVisible(d, p)).map(([k, d]) => { const c = control(d, () => R.parts.find((x) => x.id === p.id), k, `part.${p.id}.${k}`, { simple: true, put: (n, x) => setParts((list) => { list.find((y) => y.id === p.id)[n] = x; }) }); c.dataset.k = `${p.id}.${k}`; return c; }), h('div', { className: 'row' }, h('button', { textContent: 'Edit its layers', onclick: () => { sel = R.layers.find((l) => l.part === p.id)?.id ?? sel; setMode('layers'); } }), h('button', { textContent: 'Reset to these controls', title: 'Drops changes made to its layers by hand', onclick: () => { edit('', () => { R = AF.resetPart(R, p.id); }); auto(); } }))] : []));
-  }), ...(R.parts.length ? [] : [h('p', { className: 'hint', style: 'padding:14px 0', textContent: 'This sound was built directly from layers, so edit it on the Layers tab. You can still add a part here, and the controls beside this work on everything.' })]),
-  ...(R.parts.length && R.layers.some((l) => !l.part) ? [h('p', { className: 'hint', textContent: 'It also has layers added by hand.' })] : []));
-  const opt = { simple: true }, loop = R.master.loop;
-  $('perform').replaceChildren(h('h2', { textContent: 'How it plays' }), h('div', { className: 'row', style: 'margin:10px 0 4px' }, h('span', { className: 'gap hint', textContent: 'Try a hit' }), ...[['Soft', 0.18], ['Normal', 0.5], ['Hard', 0.9]].map(([t, f]) => h('button', { textContent: t, onclick: () => hear({ ...R, perform: { ...R.perform, force: f } }) }))), ...controls(AF.PERFORM, () => R.perform, 'perform', opt),
-    h('details', { open: varyOpen, ontoggle: (e) => { varyOpen = e.target.open; } }, h('summary', { textContent: 'How much random takes differ' }), ...controls(AF.VARIATION, () => R.variation, 'vary', opt)),
-    h('label', { className: 'line' }, h('input', { type: 'checkbox', id: 'loop', checked: loop, onchange: (e) => { const on = e.target.checked; edit('', () => setParts(null, on ? { loop: true, duration: R.master.duration || 4, crossfade: Math.min(R.master.crossfade || 0.3, 1) } : { loop: false, duration: 0 })); if (!on) stop(); auto(); } }), 'Seamless loop'),
-    ...(loop ? [control({ ...AF.MASTER.duration, label: 'Loop length', min: 0.5, max: 30, log: true }, () => R.master, 'duration', 'looplen', { simple: true, put: (k, x) => setParts(null, { duration: x }) })] : []));
-  $('space').replaceChildren(h('h2', { textContent: 'Where it happens', style: 'margin-bottom:8px' }), ...controls(AF.SPACE, () => R.space, 'space', opt));
-  for (const [i, k] of ['perform', 'space'].entries()) for (const [j, c] of [...$(k).querySelectorAll('.ctl')].entries()) c.dataset.k = `${i}.${j}`;
-  if (focus) [...document.querySelectorAll('#m-make .ctl')].find((c) => c.dataset.k === focus)?.querySelector('input,select')?.focus({ preventScroll: true });
-}
-const k2 = (d, v) => wordOf(d, v);
-
-// ---------- refine
-const GOALS = { brightness: { label: 'Brightness', unit: 'Hz', min: 150, max: 12000, log: true }, length: { label: 'Length', unit: 's', min: 0.02, max: 10, log: true }, attack: { label: 'Fade in', unit: 's', min: 0.001, max: 2, log: true }, low: { label: 'Bass share', unit: '', min: 0, max: 0.98 }, noise: { label: 'Noisiness', unit: '', min: 0, max: 1 } };
-let aims = {}, job = null, versionsList = [], pickN = -1, spreadV = 0.5, abBefore = null, checkT, checked = '';
-function drawGoals() { if (!feel) return; $('goalList').replaceChildren(...Object.entries(GOALS).map(([k, g]) => { const d = { ...g, type: 'num', def: feel[k], help: '' }, on = k in aims, v = on ? aims[k] : Math.min(g.max, Math.max(g.min, feel[k])), id = `goal-${k}`, o = h('output', { textContent: `${fmt(+v.toPrecision(3))} ${g.unit}` }), r = h('input', { type: 'range', id, min: 0, max: 1000, step: 1, value: toU(d, v) * 1000, oninput: () => { aims[k] = fromU(d, r.value / 1000); o.textContent = `${fmt(+aims[k].toPrecision(3))} ${g.unit}`; o.style.color = 'var(--hot)'; $('reach').disabled = false; } }); if (on) o.style.color = 'var(--hot)'; return h('div', { className: 'ctl simple' }, h('label', { htmlFor: id, textContent: g.label }), r, o); })); $('reach').disabled = !Object.keys(aims).length; }
-const showAB = (t) => { $('abText').textContent = t; $('ab').hidden = false; };
-async function tune(data) {
-  if (job) return; wake(); stop(); const start = JSON.stringify(R); $('work').hidden = false; $('ab').hidden = true; $('prog').value = 0; $('progText').textContent = 'Trying small changes…'; for (const b of $('words').children) b.disabled = true; $('reach').disabled = true;
-  job = slow.run('tune', { recipe: R, ...data }, (p) => { $('prog').value = p; });
-  try { const o = await job; if (JSON.stringify(R) !== start) say('You changed the sound meanwhile, so the result was dropped.'); else if (o.same) say('It is already there, or every layer is locked.'); else { abBefore = JSON.parse(start); edit('', () => { R = AF.fillRecipe(o.recipe); }); aims = {}; showAB(o.closeness > 0.6 ? 'Done.' : o.echo ? 'The echo of the place keeps it long. Lower “Room amount” under Make.' : 'Went as far as it could. Try again to push on.'); auto(); } } catch (e) { say(e.message); }
-  job = null; $('work').hidden = true; for (const b of $('words').children) b.disabled = false; drawGoals();
-}
-function refineLater() { if (feel && !job && document.activeElement?.closest('#goalList') === null) drawGoals(); clearTimeout(checkT); checkT = setTimeout(check, 350); }
-async function check() {
-  const now = JSON.stringify(R); if (checked === now) return; let list; try { list = (await slow.run('problems', { recipe: R })).list; } catch { return; } if (JSON.stringify(R) !== now) return; checked = now;
-  const fix = (p) => { abBefore = dbl(R); edit('', () => { R = AF.fillRecipe(p.recipe); }); showAB(`Fixed: ${p.title.toLowerCase()}.`); refineLater(); auto(); };
-  $('issues').replaceChildren(...(list.length ? list.map((p) => h('div', { className: 'issue' }, h('h3', { textContent: p.title }), h('p', { textContent: p.why }), p.recipe ? h('button', { textContent: p.fix, onclick: () => fix(p) }) : null)) : [h('p', { className: 'hint', textContent: 'No common problems found.' })]));
-}
-const diff = (a, b) => { const s = []; const f = (k, lo, hi, t) => { const x = Math.log2((a[k] + 1e-6) / (b[k] + 1e-6)); if (Math.abs(x) > t) s.push([Math.abs(x) / t, x > 0 ? hi : lo]); }; f('brightness', 'darker', 'brighter', 0.2); f('length', 'shorter', 'longer', 0.25); f('pitch', 'deeper', 'higher', 0.3); if (Math.abs(a.low - b.low) > 0.12) s.push([Math.abs(a.low - b.low) / 0.12, a.low > b.low ? 'more bass' : 'less bass']); if (Math.abs(a.noise - b.noise) > 0.08) s.push([Math.abs(a.noise - b.noise) / 0.08, a.noise > b.noise ? 'grittier' : 'cleaner']); return s.sort((x, y) => y[0] - x[0]).slice(0, 2).map((x) => x[1]).join(', ') || 'close to now'; };
-function drawVersions() {
-  $('vers').replaceChildren(...versionsList.map((v, i) => h('button', { className: i === pickN ? 'sel' : '', 'aria-pressed': String(i === pickN), onclick: () => { pickN = i; drawVersions(); play(v.sound); } }, h('canvas', { 'data-v': i }), h('span', { textContent: v.what }))));
-  for (const c of $('vers').querySelectorAll('canvas')) { const v = versionsList[c.dataset.v], [g, w, H] = fit(c), x = v.sound.left; let p = 1e-6; for (const y of x) p = Math.max(p, Math.abs(y)); wave(g, x, 0, w, H / 2, H / 2 * 0.92 / p, x.length, colour(+c.dataset.v === pickN ? '--hot' : '--ink')); }
-  $('vact').hidden = pickN < 0; const w = AF.tasteWords(taste); $('taste').textContent = taste?.picks ? (w.length ? `From ${taste.picks} choices, you lean toward ${w.join(', ')}. New versions follow that.` : `${taste.picks} choice${taste.picks > 1 ? 's' : ''} saved. A few more will show your taste.`) : '';
-}
-async function breed() {
-  wake(); $('breed').disabled = true; $('vwork').hidden = false; $('vprog').value = 0; versionsList = []; pickN = -1; drawVersions(); const at = JSON.stringify(R), name = current;
-  try { const o = await slow.run('variants', { recipe: R, amount: spreadV, taste }, (p) => { $('vprog').value = p; }); if (name === current && JSON.stringify(R) === at) { versionsList = [{ recipe: JSON.parse(at), sound: o.base, measure: o.now, what: 'As it is now' }, ...o.list.map((v) => ({ ...v, what: diff(v.measure, o.now) }))]; } } catch (e) { say(e.message); }
-  $('breed').disabled = false; $('vwork').hidden = true; drawVersions();
-}
-function choose2(more) {
-  const v = versionsList[pickN]; if (!v) return; taste = AF.learnTaste(taste, v.measure, versionsList.filter((x) => x !== v).map((x) => x.measure)); if (SERVER) api('/api/taste', { method: 'PUT', body: JSON.stringify(taste) }).catch((e) => say(e.message)); else store.set('audioforge:taste', taste);
-  abBefore = dbl(R); edit('', () => { R = AF.fillRecipe({ ...v.recipe, name: R.name }); }); versionsList = []; pickN = -1; drawVersions(); if (more) { spreadV = Math.max(0.15, spreadV * 0.75); drawSpread(); breed(); } else { showAB('Chosen.'); }
-}
-const drawSpread = () => $('spread').replaceChildren((() => { const d = { ...AF.PERFORM.force, label: 'How different', words: ['tiny', 'close', 'different', 'bold', 'wild'], min: 0.1, max: 1 }, o = h('output', { textContent: wordOf(d, spreadV) }), r = h('input', { type: 'range', id: 'spreadR', min: 0.1, max: 1, step: 0.05, value: spreadV, oninput: () => { spreadV = +r.value; o.textContent = wordOf(d, spreadV); } }); return h('div', { className: 'ctl simple' }, h('label', { htmlFor: 'spreadR', textContent: d.label }), r, o); })());
-
-// ---------- files
-let downloads = null; window.claude?.use?.('downloads').then((d) => { downloads = d; }, () => {});
-async function give(filename, bytes, type) {
-  const data = new Blob([bytes], { type }); if (window.claude?.use) { downloads ??= await window.claude.use('downloads'); if (!downloads) throw new Error('Downloads are not available in this view.'); return downloads.save({ filename, data }); }
-  const a = h('a', { href: URL.createObjectURL(data), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
-}
-function zip(files) { // uncompressed zip
-  const T = Array.from({ length: 256 }, (_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }), parts = [], dir = []; let off = 0, dl = 0;
-  for (const [n, b] of files) { let c = 0xffffffff; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); c = (c ^ 0xffffffff) >>> 0; const nm = new TextEncoder().encode(n), head = (cen) => { const v = new DataView(new ArrayBuffer(cen ? 46 : 30)); let o = 0; const s = (x) => { v.setUint16(o, x, true); o += 2; }, u = (x) => { v.setUint32(o, x, true); o += 4; }; u(cen ? 0x02014b50 : 0x04034b50); if (cen) s(20); s(20); s(0x800); s(0); s(0); s(33); u(c); u(b.length); u(b.length); s(nm.length); s(0); if (cen) { s(0); s(0); s(0); u(0); u(off); } return new Uint8Array(v.buffer); }; const ce = head(true); dir.push(ce, nm); dl += ce.length + nm.length; const lo = head(false); parts.push(lo, nm, b); off += lo.length + nm.length + b.length; }
-  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, dl, true); e.setUint32(16, off, true); return new Blob([...parts, ...dir, e.buffer]);
-}
-const safeName = (s) => (s.replace(/[^\w .-]+/g, '_').replace(/^[^\w]+/, '') || 'sound').slice(0, 80);
-let mats = null, famPart = null; const fam = () => AF.familyOf(R, famPart) || AF.familyOf(R);
-function drawFamily() {
-  const f = fam(); $('xFam').hidden = !f; if (!f) return; mats ??= new Set(); famPart = f.part;
-  $('xPart').replaceChildren(...f.choices.map((id) => h('option', { value: id, textContent: partTitle(R.parts.find((p) => p.id === id)), selected: id === f.part }))); $('xPart').parentElement.hidden = f.choices.length < 2;
-  $('xWhat').textContent = `${partTitle(R.parts.find((p) => p.id === f.part))} is ${f.now} now${f.together.length ? `. ${f.together.map((id) => partTitle(R.parts.find((p) => p.id === id))).join(' and ')} changes with it` : ''}.`;
-  $('xMats').replaceChildren(...f.options.filter((x) => x !== f.now).map((x) => h('button', { type: 'button', textContent: x, className: mats.has(x) ? 'on' : '', 'aria-pressed': String(mats.has(x)), onclick: () => { mats.has(x) ? mats.delete(x) : mats.add(x); drawFamily(); } }))); $('xOpen').disabled = !mats.size;
-}
-function drawExport() { drawFamily(); $('text').value = text(); $('textErr').hidden = true; $('xInfo').textContent = SERVER ? 'Files go to the wav folder next to your recipes.' : 'Several files arrive as one zip.'; }
-const kin = () => { const f = fam(); return f && mats?.size ? AF.family(R, [...mats].filter((x) => f.options.includes(x) && x !== f.now), f.part) : []; };
-$('xForm').onsubmit = async (e) => {
-  e.preventDefault(); $('xGo').disabled = true; $('xProg').hidden = false; $('xProg').value = 0;
-  try {
-    const nm = safeName(current), list = [{ name: nm, recipe: R }, ...kin().map((x) => ({ name: safeName(`${nm}_${x.option.replace(/\W+/g, '_')}`), recipe: x.recipe }))];
-    const { files } = await slow.run('files', { list, takes: Math.max(0, Math.min(50, Math.round(+$('xTakes').value || 0))), layers: $('xLayers').checked, bits: +$('xBits').value, mono: $('xMono').checked, sampleRate: +$('xRate').value || undefined }, (p) => { $('xProg').value = p; });
-    if (SERVER) for (const [f, b] of files) await api(`/api/export?file=${encodeURIComponent(f)}`, { method: 'PUT', body: b }); else if (files.length === 1) await give(files[0][0], files[0][1], 'audio/wav'); else await give(`${nm}.zip`, zip(files), 'application/zip');
-    say(SERVER ? `${files.length} file${files.length > 1 ? 's' : ''} written to the wav folder.` : 'Exported.');
-  } catch (err) { say(`Export did not finish: ${err?.message || err?.code || 'declined'}`); } $('xGo').disabled = false; $('xProg').hidden = true;
-};
-const freeName = (b) => { let n = 2, x = b; while (names.includes(x) || drafts[x] || EXAMPLES[x]) x = `${b}_${n++}`; return x; };
-const addDraft = (n, r) => { drafts[n] = { text: AF.recipeToText(AF.fillRecipe({ ...r, name: n })), base: '', version: '' }; };
-$('xOpen').onclick = async () => { const list = kin().map((x) => { const n = freeName(safeName(`${current}_${x.option.replace(/\W+/g, '_')}`)); addDraft(n, x.recipe); return n; }); if (!list.length) return; keepDraft(); listSounds(); say(`${list.length} new sound${list.length > 1 ? 's' : ''} in the list.`); mats = new Set(); drawFamily(); };
-async function save() {
-  if (!SERVER) { try { await give(`${safeName(current)}.json`, text(), 'application/json'); say('Recipe file saved.'); } catch (e) { say(`Not saved: ${e?.message || 'declined'}. Copy the recipe text on the Export tab.`); } return; }
-  const t = text(); try { const r = await api(`/api/recipe?name=${encodeURIComponent(current)}&base=${encodeURIComponent(names.includes(current) ? fileVersion : '')}`, { method: 'PUT', body: t }); saved = t; fileVersion = versions[current] = r.version; if (!names.includes(current)) names.push(current); keepDraft(); say('Saved.'); return true; } catch (e) { if (e.status === 409) $('conflict').hidden = false; else say(`Not saved: ${e.message}`); }
-}
-async function poll(first) {
-  try { const f = await api('/api/files'); if (first) folder = f.dir; names = f.files.map((x) => x.name); const list = JSON.stringify(names); for (const x of f.files) versions[x.name] = x.version; if (poll.last !== list) { poll.last = list; if (!first) listSounds(); }
-    const v = versions[current]; if (!first && names.includes(current) && v !== fileVersion) { if (dirty()) $('conflict').hidden = false; else if (poll.bad !== v) { poll.bad = v; const s = sel; if (await load(current, { fresh: true })) { sel = s === '*' || R.layers.some((l) => l.id === s) ? s : sel; drawAll(); say('Updated from disk.'); } } } } catch {}
-}
-$('theirs').onclick = () => load(current, { fresh: true }); $('mine').onclick = () => { fileVersion = versions[current] || ''; $('conflict').hidden = true; keepDraft(); };
-
-// ---------- wiring
-$('add').append(h('option', { value: '', textContent: 'Add layer…' }), ...Object.entries(METHODS).map(([k, m]) => h('option', { value: k, textContent: m.label, title: m.help })));
-$('addPart').append(h('option', { value: '', textContent: 'Add a part…' }), ...Object.entries(PARTS).map(([k, p]) => h('option', { value: k, textContent: p.label })));
-$('add').onchange = (e) => { const m = e.target.value; e.target.value = ''; if (!m) return; edit('', () => { const l = AF.createLayer(m, freeId(m)); R.layers.push(l); R = AF.fillRecipe(R); sel = l.id; tab = 'sound'; }); auto(); };
-$('addPart').onchange = (e) => { const k = e.target.value; e.target.value = ''; if (!k) return; edit('', () => setParts((p) => { let id = k, n = 2; while (p.some((x) => x.id === id)) id = `${k}${n++}`; p.push(AF.createPart(k, id)); open = id; })); auto(); };
-const begin = async (n, r) => { keepDraft(); const x = freeName(n); addDraft(x, r); $('dNew').close(); stop(); wake(); setMode('make'); await load(x); auto(true); };
-const card = (t, sub, fn) => h('button', { onclick: fn }, t, h('small', { textContent: sub }));
-$('presets').append(...Object.entries(AF.EVENT_PRESETS).map(([k, p]) => card(p.label, p.parts.map((x) => PARTS[x.kind].label.toLowerCase()).join(' + '), () => begin(k, AF.makeEvent(k, p.parts, p)))));
-$('kinds').append(...Object.entries(PARTS).map(([k, p]) => card(p.label, p.help, () => begin(k, AF.makeEvent(k, [{ kind: k }])))));
-$('bare').append(...Object.entries(METHODS).map(([k, m]) => card(m.label, m.help.split('.')[0], async () => { await begin(k, { ...AF.createRecipe(k), layers: [AF.createLayer(k, k)] }); setMode('layers'); })));
-$('words').append(...Object.keys(AF.WORDS).map((w) => h('button', { textContent: w[0].toUpperCase() + w.slice(1), onclick: () => tune({ words: [w] }) })));
-$('reach').onclick = () => tune({ goals: { ...aims } }); $('halt').onclick = () => { if (job) slow.halt(job.id); };
-$('abA').onclick = () => abBefore && hear(abBefore); $('abB').onclick = () => play(); $('abU').onclick = () => { step(undo, redo); };
-$('breed').onclick = breed; $('keep').onclick = () => choose2(false); $('keepMore').onclick = () => choose2(true); drawSpread();
-for (const b of document.querySelectorAll('#modes button')) b.onclick = () => setMode(b.dataset.m);
-$('xPart').onchange = (e) => { famPart = e.target.value; mats = new Set(); drawFamily(); };
-$('shuffle').onclick = () => { edit('', () => { R = AF.mutateRecipe(R, 0.3, Math.random() * 1e9); }); auto(); };
-$('play').onclick = () => { if (node && ringing) stop(); else if (take) { take = 0; auto(true); } else play(); };
-$('take').onclick = () => { wake(); take = 1 + Math.floor(Math.random() * 1e6); auto(true); };
-$('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);
-$('sound').onchange = async (e) => { const n = e.target.value; keepDraft(); stop(); wake(); if (await load(n)) auto(); };
-$('new').onclick = () => $('dNew').showModal();
-let sure = false; $('menu').onclick = () => { sure = false; $('nName').value = current; $('nErr').hidden = true; $('del').textContent = EXAMPLES[current] ? 'Restore original' : 'Delete'; $('del').hidden = !!EXAMPLES[current]; $('revert').disabled = !saved || !dirty(); $('delInfo').textContent = SERVER ? 'Deleted sounds are moved to .audioforge/deleted in your folder.' : 'Your sounds are kept in this browser. Save makes a recipe file you can keep elsewhere.'; $('save').textContent = SERVER ? 'Save' : 'Save recipe file'; $('dMenu').showModal(); };
-$('save').onclick = async () => { await save(); $('dMenu').close(); }; $('dup').onclick = async () => { const r = dbl(R); $('dMenu').close(); keepDraft(); const n = freeName(`${current}_copy`); addDraft(n, r); await load(n); say(`Now editing ${n}.`); };
-$('revert').onclick = async () => { $('dMenu').close(); await load(current, { fresh: true }); auto(); };
-const forget = async (n) => { if (SERVER && names.includes(n)) { await api(`/api/recipe?name=${encodeURIComponent(n)}`, { method: 'DELETE' }); names = names.filter((x) => x !== n); } delete drafts[n]; };
-$('del').onclick = async () => { if (!sure) { sure = true; $('del').textContent = 'Tap again to delete'; return; } const n = current; try { await forget(n); } catch (e) { say(e.message); return; } $('dMenu').close(); stop(); R = null; const next = [...names, ...Object.keys(drafts)].sort()[0]; if (!(next && await load(next))) await blank(); say(`${n} deleted.`); };
-$('dMenu').querySelector('form').onsubmit = async (e) => { e.preventDefault(); const n = $('nName').value.trim(), old = current, bad = (t) => { $('nErr').textContent = t; $('nErr').hidden = false; }; if (n === old) { $('dMenu').close(); return; } if (!/^\w[\w .-]*$/.test(n) || n.includes('..')) return bad('Use letters, numbers, spaces, dashes and underscores.'); if (names.includes(n) || drafts[n] || EXAMPLES[n]) return bad('That name is taken.');
-  const onDisk = SERVER && names.includes(old), r = { ...dbl(R), name: n }; clearTimeout(saveT); addDraft(n, r); if (EXAMPLES[old]) { delete drafts[old]; } R = null; await load(n); if (onDisk && !(await save())) return bad('The renamed file could not be saved, so the old one was kept.'); if (!EXAMPLES[old]) try { await forget(old); } catch (err) { say(err.message); } keepDraft(); $('dMenu').close(); };
-$('autoplay').checked = prefs.auto; $('volume').value = prefs.volume; $('autoplay').onchange = (e) => { prefs.auto = e.target.checked; store.set('audioforge:prefs', prefs); }; $('volume').oninput = (e) => { prefs.volume = +e.target.value; if (vol) vol.gain.value = prefs.volume; store.set('audioforge:prefs', prefs); };
-$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('text').value); say('Copied.'); } catch { $('text').select(); say('Select all and copy.'); } };
-$('openFile').onclick = () => $('file').click(); $('file').onchange = async (e) => { const f = e.target.files[0]; if (f) $('text').value = await f.text(); e.target.value = ''; };
-$('apply').onclick = () => { try { const r = JSON.parse($('text').value.replace(/^\s*```\w*\n|```\s*$/g, '')), c = AF.validateRecipe(r); if (c.errors.length) throw new Error(c.errors.slice(0, 6).join('\n')); edit('', () => { R = AF.fillRecipe(r); sel = R.layers[0]?.id ?? '*'; open = R.parts[0]?.id ?? null; }); say('Applied.'); auto(); } catch (e) { $('textErr').textContent = e.message; $('textErr').hidden = false; } };
-for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
-addEventListener('keydown', (e) => { const t = e.target, typing = t.matches?.('input:not([type=range]):not([type=checkbox]),textarea,select') || document.querySelector('dialog[open]'), m = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (m && k === 's') { e.preventDefault(); save(); } else if (typing) return; else if (m && k === 'z') { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); } else if (m && k === 'y') { e.preventDefault(); $('redo').click(); } else if (k === ' ' && !t.matches?.('button,summary,input[type=checkbox]')) { e.preventDefault(); $('play').click(); } });
-const redrawPics = () => { drawLanes(); pics.forEach((f) => f()); if (versionsList.length) drawVersions(); };
-const ro = new ResizeObserver(() => { drawScreen(); redrawPics(); }); ro.observe(document.querySelector('.top'));
-const mo = new MutationObserver(redrawPics); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawPics);
-async function blank() { const p = AF.EVENT_PRESETS.door_slam; addDraft('door_slam', AF.makeEvent('door_slam', p.parts, p)); return load('door_slam'); }
-async function start(hot) {
-  if (SERVER) { await poll(true); try { taste = await api('/api/taste'); } catch {} } else taste = store.get('audioforge:taste');
-  const s = hot?.drafts ? hot : store.get(key()); if (s?.drafts) Object.assign(drafts, s.drafts); setMode(['make', 'refine', 'layers', 'export'].includes(s?.mode) ? s.mode : 'make');
-  const first = [s?.current, 'door_slam', ...names, ...Object.keys(drafts)].find((n) => n && (names.includes(n) || drafts[n]));
-  if (!(first && await load(first))) { for (const n of names) if (await load(n)) break; } if (!R) await blank(); drawVersions();
-  if (SERVER) setInterval(poll, 1500);
-}
-const hot = window.claude?.hot; hot?.snapshot?.(() => { if (R) keepDraft(); return { drafts, current, mode }; }); if (hot?.ready) hot.ready(start); else start(hot?.data);
-}
+/*APP*/
+})();
 </script>
 </body>
 </html>

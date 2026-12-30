@@ -17,7 +17,13 @@ export function bundleEngine() {
 export function examples() {
   return Object.fromEntries(readdirSync(`${root}examples`).filter((f) => f.endsWith('.json')).sort().map((f) => [f.slice(0, -5), JSON.parse(read(`examples/${f}`))]));
 }
+// The editor's scripts share one scope and run in this order.
+const EDITOR = ['base', 'engine', 'state', 'player', 'controls', 'graphs', 'timeline', 'devices', 'steps', 'files', 'main'];
 export function bundleEditor({ server = false } = {}) {
-  const safe = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
-  return read('editor/index.html').replace('/*ENGINE*/', () => bundleEngine().replace(/<\/script/gi, '<\\/script')).replace('/*DATA*/', () => `const EXAMPLES = ${safe(server ? {} : examples())}, SERVER = ${server};`);
+  const safe = (x) => JSON.stringify(x).replace(/</g, '\\u003c'), code = (t) => t.replace(/<\/script/gi, '<\\/script');
+  const parts = {
+    STYLE: read('editor/style.css'), ENGINE: code(bundleEngine()), DATA: `const EXAMPLES = ${safe(server ? {} : examples())}, SERVER = ${server};`,
+    APP: code(EDITOR.map((f) => `// --- ${f}\n${read(`editor/js/${f}.js`)}`).join('\n')),
+  };
+  return read('editor/index.html').replace(/\/\*(STYLE|ENGINE|DATA|APP)\*\//g, (_, k) => parts[k]);
 }

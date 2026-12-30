@@ -17,15 +17,30 @@ node bin/audioforge.js build examples -o out   # every recipe in a folder
 
 1. **Make** describes the event: what hits, scrapes, rolls or breaks, its material and size, how hard it plays, and the place it happens in.
 2. **Refine** steers by ear. Press Darker or Punchier, repair problems, or pick your favourite of eight versions. It remembers what you tend to choose.
-3. **Layers** opens every single setting. Hand edits stay when you change something under Make.
+3. **Layers** works like recording software. Every layer is a clip on a time ruler: drag it, trim its ends, set its fades. Below are knobs and graphs for the selected layer (envelope, EQ, effects), curves for settings that change over time, and a mixer. Hand edits stay when you change something under Make.
 4. **Export** writes WAV files: random takes, separate layers, or the same event in wood, metal, stone and more.
+
+On a phone, tap a clip to select it, then drag it. Pinch to zoom, and pull the bar above the knobs to make room.
+
+| Key | In Layers |
+| --- | --- |
+| Space, Home, R | Play or stop, back to the start, play again and again |
+| 1, 2, 3 | Tool: move and trim, envelope on the clip, draw curves |
+| Up, Down | Choose another layer |
+| Left, Right | Move the clip by a grid step, with Shift by ten |
+| M, S, L, H | Mute, solo, lock, hear it alone |
+| D, Delete, Ctrl+C, Ctrl+V | Duplicate, delete, copy, paste, also into another sound |
+| +, -, 0 | Zoom in, out, show everything. Ctrl and the mouse wheel zoom too |
+| Alt while dragging | Don't stick to the grid |
+| Shift on a knob | Turn it finely. Double-click for the default, click its name to type a value |
+| Ctrl+Z, Ctrl+Y, Ctrl+S | Undo, redo, save |
 
 ## Working with an AI
 
 1. Keep your recipes in a folder and run `serve` on it.
 2. Ask the AI for a sound. It reads [AGENTS.md](AGENTS.md), writes a recipe and checks its own measurements.
 3. The editor picks up the file by itself. Change what you like, then save.
-4. Press **Lock** on layers you are happy with, so the AI leaves them alone.
+4. Lock the layers you are happy with (the padlock), so the AI leaves them alone.
 
 ## Building blocks
 
