@@ -1,0 +1,127 @@
+{
+  "format": "audioforge/1",
+  "name": "old_gate",
+  "description": "Creaky gate, built from parts.",
+  "seed": 1,
+  "sampleRate": 48000,
+  "layers": [
+    {
+      "id": "creak_creak",
+      "name": "Creak",
+      "method": "physical",
+      "params": {
+        "model": "creak",
+        "freq": { "curve": "smooth", "points": [[0, 1015], [0.56, 1421], [1.04, 1137], [1.6, 1625]] },
+        "decay": 1.6,
+        "brightness": 0.8,
+        "rate": { "curve": "smooth", "points": [[0, 15.55], [0.56, 44.92], [1.04, 24.19], [1.6, 58.75]] },
+        "irregular": 0.32
+      },
+      "env": { "attack": 0.1, "hold": 0.88, "decay": 0.72, "curve": 2 },
+      "part": "creak"
+    },
+    {
+      "id": "creak_groan",
+      "name": "Squeal",
+      "method": "physical",
+      "gain": -9.6,
+      "params": {
+        "model": "bowed",
+        "freq": { "curve": "smooth", "points": [[0, 182.8], [0.8, 253.8], [1.6, 203.1]] },
+        "brightness": 0.56,
+        "force": 0.8,
+        "noise": 0.7
+      },
+      "env": { "attack": 0.25, "hold": 0.88, "decay": 0.72, "curve": 2 },
+      "effects": [{ "type": "filter", "mode": "bandpass", "cutoff": 812.3 }],
+      "part": "creak"
+    },
+    {
+      "id": "shut_contact",
+      "name": "Contact",
+      "method": "noise",
+      "gain": -2,
+      "start": 1.65,
+      "params": { "color": "white", "filter": "bandpass", "cutoff": 6541, "resonance": 0.08 },
+      "env": { "attack": 0, "hold": 0.002158, "decay": 0.03984 },
+      "part": "shut"
+    },
+    {
+      "id": "shut_ring",
+      "name": "Sheet metal ring",
+      "method": "modal",
+      "start": 1.65,
+      "params": {
+        "material": "plate",
+        "freq": 163.1,
+        "decay": 1.271,
+        "damping": 0.55,
+        "modes": 34,
+        "brightness": 0.7622,
+        "irregular": 0.22,
+        "hardness": 0.96,
+        "noise": 0.3
+      },
+      "env": { "hold": 1.017, "decay": 0.4449 },
+      "part": "shut"
+    },
+    {
+      "id": "shut_body",
+      "name": "Weight",
+      "method": "osc",
+      "gain": -12.1,
+      "start": 1.65,
+      "params": { "wave": "sine", "freq": { "curve": "exp", "points": [[0, 167.2], [0.054, 88.03]] } },
+      "env": { "attack": 0.001, "hold": 0.01295, "decay": 0.1511 },
+      "effects": [{ "type": "drive", "amount": 4 }],
+      "part": "shut"
+    },
+    {
+      "id": "shut_rattle",
+      "name": "Rattle",
+      "method": "modal",
+      "gain": -15.8,
+      "start": 1.68,
+      "params": {
+        "material": "plate",
+        "freq": 375.2,
+        "decay": 0.3813,
+        "damping": 0.55,
+        "modes": 8,
+        "brightness": 0.74,
+        "irregular": 0.7,
+        "hardness": 0.9,
+        "noise": 0.5
+      },
+      "env": { "hold": 0.05, "decay": 0.05 },
+      "repeat": { "count": 8, "interval": 0.03948, "speedup": 1.06, "gainStep": -1.4, "jitter": 0.75 },
+      "part": "shut"
+    }
+  ],
+  "parts": [
+    {
+      "id": "creak",
+      "material": "metal",
+      "size": 0.6,
+      "speed": 0.4,
+      "length": 1.6,
+      "start": 0,
+      "level": 0,
+      "kind": "creak"
+    },
+    {
+      "id": "shut",
+      "material": "sheet metal",
+      "striker": "metal",
+      "size": 0.55,
+      "ring": 0.5,
+      "weight": 0.5,
+      "rattle": 0.4,
+      "start": 1.65,
+      "level": 0,
+      "kind": "impact"
+    }
+  ],
+  "space": { "place": "field", "distance": 4 },
+  "perform": { "natural": 0.35 }
+}

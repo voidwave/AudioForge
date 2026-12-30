@@ -1,0 +1,88 @@
+{
+  "format": "audioforge/1",
+  "name": "big_splash",
+  "description": "Splash, built from parts.",
+  "seed": 1,
+  "sampleRate": 48000,
+  "layers": [
+    {
+      "id": "splash_slap",
+      "name": "Surface slap",
+      "method": "noise",
+      "gain": -2,
+      "params": {
+        "color": "pink",
+        "width": 0.5,
+        "filter": "bandpass",
+        "cutoff": { "curve": "exp", "points": [[0, 1968], [0.561, 598.9]] },
+        "resonance": 0.08
+      },
+      "env": { "hold": 0.046, "decay": 0.6545 },
+      "part": "splash"
+    },
+    {
+      "id": "splash_plunge",
+      "name": "Plunge",
+      "method": "physical",
+      "start": 0.015,
+      "params": {
+        "model": "liquid",
+        "freq": { "curve": "exp", "points": [[0, 219.6], [0.935, 409.9]] },
+        "rate": { "curve": "exp", "points": [[0, 55], [0.935, 9]] },
+        "irregular": 0.6,
+        "bubble": 0.08181,
+        "rise": 0.8
+      },
+      "env": { "attack": 0.003, "hold": 0.3272, "decay": 0.748 },
+      "part": "splash"
+    },
+    {
+      "id": "splash_spray",
+      "name": "Spray",
+      "method": "granular",
+      "gain": -9.8,
+      "start": 0.06,
+      "params": {
+        "source": "sine",
+        "density": { "curve": "exp", "points": [[0, 136], [1.216, 8]] },
+        "size": 13,
+        "freq": 2700,
+        "spread": 24,
+        "shape": "percussive",
+        "width": 1
+      },
+      "env": { "attack": 0.03, "hold": 0.2805, "decay": 0.935 },
+      "part": "splash"
+    },
+    {
+      "id": "splash_bubbles",
+      "name": "Bubbles",
+      "method": "physical",
+      "gain": -14.9,
+      "start": 0.327,
+      "params": {
+        "model": "liquid",
+        "freq": 453.9,
+        "rate": { "curve": "exp", "points": [[0, 26], [1.309, 5]] },
+        "irregular": 0.8,
+        "bubble": 0.045,
+        "rise": 1
+      },
+      "env": { "attack": 0.08, "hold": 0.374, "decay": 0.935 },
+      "part": "splash"
+    }
+  ],
+  "parts": [
+    {
+      "id": "splash",
+      "liquid": "water",
+      "size": 0.65,
+      "spray": 0.7,
+      "bubbles": 0.5,
+      "start": 0,
+      "level": 0,
+      "kind": "splash"
+    }
+  ],
+  "perform": { "natural": 0.35 }
+}

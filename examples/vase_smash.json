@@ -1,0 +1,101 @@
+{
+  "format": "audioforge/1",
+  "name": "vase_smash",
+  "description": "Vase smash, built from parts.",
+  "seed": 1,
+  "sampleRate": 48000,
+  "layers": [
+    {
+      "id": "break_snap",
+      "name": "Snap",
+      "method": "noise",
+      "params": { "color": "white", "filter": "highpass", "cutoff": 3890, "resonance": 0.05 },
+      "env": { "attack": 0, "hold": 0.006, "decay": 0.086 },
+      "effects": [{ "type": "drive", "amount": 8 }],
+      "part": "break"
+    },
+    {
+      "id": "break_body",
+      "name": "Body cracking",
+      "method": "modal",
+      "gain": -2,
+      "params": {
+        "material": "glass",
+        "freq": 917.5,
+        "decay": 0.144,
+        "damping": 0.9,
+        "modes": 10,
+        "brightness": 0.62,
+        "irregular": 0.8,
+        "hardness": 1,
+        "noise": 0.5
+      },
+      "env": { "hold": 0.2, "decay": 0.12 },
+      "repeat": { "count": 2, "interval": 0.024, "speedup": 1.4, "gainStep": -3, "jitter": 0.8 },
+      "part": "break"
+    },
+    {
+      "id": "break_pieces",
+      "name": "Falling pieces",
+      "method": "modal",
+      "gain": -4.4,
+      "start": 0.03,
+      "params": {
+        "material": "glass",
+        "freq": 2447,
+        "decay": 0.128,
+        "damping": 0.9,
+        "modes": 8,
+        "brightness": 0.62,
+        "irregular": 1,
+        "hardness": 0.95,
+        "noise": 0.3
+      },
+      "env": { "hold": 0.2, "decay": 0.09 },
+      "repeat": { "count": 13, "interval": 0.0324, "speedup": 1.075, "gainStep": -1.15, "jitter": 1 },
+      "part": "break"
+    },
+    {
+      "id": "break_dust",
+      "name": "Tinkling",
+      "method": "granular",
+      "gain": -10.1,
+      "start": 0.02,
+      "params": {
+        "source": "click",
+        "density": { "curve": "exp", "points": [[0, 164], [0.6741, 6]] },
+        "size": 48,
+        "freq": 4940,
+        "spread": 26,
+        "tone": 0.88,
+        "shape": "percussive",
+        "width": 0.9
+      },
+      "env": { "attack": 0.004, "hold": 0.135, "decay": 0.539, "curve": 3 },
+      "part": "break"
+    },
+    {
+      "id": "break_thud",
+      "name": "Thud",
+      "method": "osc",
+      "gain": -14.8,
+      "params": { "wave": "sine", "freq": { "curve": "exp", "points": [[0, 189.9], [0.09, 69.27]] } },
+      "env": { "decay": 0.2 },
+      "part": "break"
+    }
+  ],
+  "parts": [
+    {
+      "id": "break",
+      "material": "ceramic",
+      "size": 0.4,
+      "pieces": 0.6,
+      "settle": 0.45,
+      "start": 0,
+      "level": 0,
+      "kind": "break"
+    }
+  ],
+  "space": { "place": "room", "distance": 2 },
+  "perform": { "natural": 0.35 }
+}

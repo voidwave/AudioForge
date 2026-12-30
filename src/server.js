@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { renameSync } from 'node:fs';
 import { bundleEditor } from './bundle.js';
 import { validateRecipe } from './recipe.js';
 
@@ -24,6 +25,14 @@ export function serve(dir, port, log = console.log) {
         if (check.errors.length) return send(400, { error: check.errors[0] });
         if ((existsSync(f) ? version(f) : '') !== base) return send(409, { error: 'The file changed on disk.' });
         writeFileSync(f, text); return send(200, { version: version(f) });
+      }
+      const taste = join(dir, '.audioforge', 'taste.json');
+      if (url.pathname === '/api/taste') {
+        if (req.method === 'GET') return send(200, existsSync(taste) ? JSON.parse(readFileSync(taste, 'utf8')) : null);
+        if (req.method === 'PUT') { const t = JSON.parse((await body(req)).toString('utf8')); if (!Number.isFinite(t?.picks) || Object.values(t.lean || {}).some((v) => !Number.isFinite(v))) return send(400, { error: 'Bad taste data.' }); mkdirSync(join(dir, '.audioforge'), { recursive: true }); writeFileSync(taste, JSON.stringify(t, null, 2)); return send(200, {}); }
+      }
+      if (req.method === 'DELETE' && url.pathname === '/api/recipe') { // moved aside, never erased
+        const f = path(name); if (!existsSync(f)) return send(404, { error: 'No such recipe.' }); const bin = join(dir, '.audioforge', 'deleted'); mkdirSync(bin, { recursive: true }); renameSync(f, join(bin, `${name}-${Date.now()}.json`)); return send(200, {});
       }
       if (req.method === 'PUT' && url.pathname === '/api/export') {
         const n = url.searchParams.get('file') || ''; if (!/^[\w][\w .-]*(\/[\w][\w .-]*)?\.wav$/.test(n) || n.includes('..')) return send(400, { error: 'Bad file name.' });

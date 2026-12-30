@@ -237,16 +237,18 @@ export const LAYER = {
   pan: num('Pan', '', -1, 1, 0, 'Left to right.'),
   start: num('Start', 's', 0, 30, 0, 'When the layer begins.'),
   pitch: num('Pitch', 'st', -48, 48, 0, 'Moves the whole layer in semitones.'),
+  link: num('Follows force', '', 0, 2, 1, 'How much this layer reacts to the Force control. 0 ignores it, 2 reacts twice as much.'),
 };
 
 export const MOD = {
   wave: pick('Shape', ['sine', 'triangle', 'square', 'saw', 'random'], 'sine', 'Movement shape.'),
   rate: num('Rate', 'Hz', 0.05, 100, 6, 'Speed.', L),
-  depth: num('Depth', '', 0, 1, 0.1, 'Fraction of the value, so 0.1 is plus or minus 10%.'),
+  depth: num('Depth', '', 0, 1, 0.1, 'Fraction of the value, so 0.1 is plus or minus 10%. For level, 1 dips to silence.'),
 };
 
 export const VARIATION = {
   pitch: num('Pitch', 'st', 0, 12, 1, 'Random pitch range for the whole sound.'),
+  force: num('Force', '', 0, 0.5, 0.12, 'Random range of force, so takes differ like real hits do.'),
   gain: num('Layer balance', 'dB', 0, 12, 1.5, 'Random level range per layer.'),
   timing: num('Timing', 's', 0, 0.5, 0.005, 'Random shift of each layer that starts after 0.'),
 };
@@ -258,6 +260,59 @@ export const MASTER = {
   loop: { type: 'bool', label: 'Seamless loop', def: false, help: 'Blends the end into the start. Needs a length above 0.' },
   crossfade: num('Loop crossfade', 's', 0.01, 5, 0.3, 'How long the blend takes.', L),
 };
+
+// One set of controls that drives every layer together. 0.5 plays the recipe exactly as written.
+export const PERFORM = {
+  force: num('Force', '', 0, 1, 0.5, 'Harder is louder, brighter, sharper and longer in every layer at once.', { words: ['gentle', 'light', 'normal', 'hard', 'brutal'] }),
+  size: num('Overall size', '', 0, 1, 0.5, 'Bigger is lower and slower in every layer at once.', { words: ['tiny', 'small', 'as made', 'large', 'giant'] }),
+  natural: num('Natural drift', '', 0, 1, 0, 'Small unsteady movement in pitch, tone and level, so nothing sounds frozen.', { words: ['none', 'subtle', 'natural', 'loose', 'wild'] }),
+};
+
+export const SPACE = {
+  place: pick('Place', ['none', 'closet', 'bathroom', 'room', 'hall', 'cathedral', 'tunnel', 'cave', 'street', 'forest', 'field', 'canyon'], 'none', 'Where the sound happens. Each has its own echoes and tail.'),
+  distance: num('Distance', 'm', 1, 500, 1, 'Farther is duller, with more of the place. The volume stays, since games lower it themselves.', L),
+  wall: num('Behind a wall', '', 0, 1, 0, 'Muffles the sound as if something is in the way.', { words: ['open', 'curtain', 'door', 'wall', 'thick wall'] }),
+  amount: num('Room amount', '', 0, 2, 1, 'How much of the place you hear.', { hideWhen: { place: ['none'] }, words: ['dry', 'less', 'real', 'more', 'huge'] }),
+};
+
+// Building blocks. Each turns physical controls into a few linked layers (see events.js).
+const SOLIDS = ['metal', 'sheet metal', 'wood', 'hollow wood', 'stone', 'glass', 'ceramic', 'plastic', 'ice', 'rubber', 'flesh', 'dirt', 'drum'];
+const w = (label, def, help, words, o = {}) => num(label, '', 0, 1, def, help, { words, ...o });
+const AMOUNT = ['none', 'a little', 'some', 'a lot', 'full'];
+const sizeOf = (def, help = 'Size of the object. Bigger is lower and rings longer.') => w('Size', def, help, ['tiny', 'small', 'medium', 'large', 'huge']);
+const secs = (def, max = 10) => num('Length', 's', 0.1, max, def, 'How long it lasts. Ignored when looping.', L);
+const COMMON = {
+  start: num('Starts at', 's', 0, 20, 0, 'When this part begins.'),
+  level: num('Level', 'dB', -36, 12, 0, 'Loudness against the other parts.'),
+};
+export const PARTS = {
+  impact: { label: 'Impact', help: 'One object hits another: slams, punches, drops, clangs.', params: {
+    material: pick('Material', SOLIDS, 'wood', 'What gets hit.'), striker: pick('Hit with', ['soft', 'wood', 'metal', 'stone'], 'wood', 'What does the hitting. Harder is brighter.'),
+    size: sizeOf(0.5), ring: w('Ring', 0.5, 'Held tight, or free to ring.', ['dead', 'held', 'normal', 'free', 'singing']), weight: w('Weight', 0.5, 'Low thump under the hit.', AMOUNT), rattle: w('Rattle', 0, 'Loose pieces shaking afterwards.', AMOUNT), ...COMMON } },
+  scrape: { label: 'Scrape', help: 'Dragging and grinding: blades, crates, chalk.', params: {
+    material: pick('Material', SOLIDS.slice(0, 9), 'metal', 'What is dragged.'), size: sizeOf(0.4), roughness: w('Roughness', 0.5, 'Smooth hiss to gritty bumps.', ['polished', 'smooth', 'worn', 'rough', 'jagged']), pressure: w('Pressure', 0.5, 'More pressure brings out screech and body.', ['light', 'gentle', 'firm', 'heavy', 'screeching']), length: secs(0.7), ...COMMON } },
+  roll: { label: 'Roll', help: 'Balls, barrels, boulders and wheels.', params: {
+    material: pick('Material', SOLIDS.slice(0, 9), 'stone', 'What is rolling.'), size: sizeOf(0.6), speed: w('Speed', 0.5, 'How fast it turns.', ['crawling', 'slow', 'steady', 'fast', 'racing']), bumps: w('Bumpiness', 0.4, 'Smooth floor to rubble.', ['smooth', 'even', 'worn', 'rough', 'rubble']), slowing: w('Slowing down', 0.4, 'Whether it comes to a stop.', ['steady', 'slightly', 'gradually', 'soon', 'quickly']), length: secs(2), ...COMMON } },
+  break: { label: 'Break', help: 'Shattering, snapping and crumbling.', params: {
+    material: pick('Material', ['glass', 'ceramic', 'wood', 'stone', 'ice', 'metal', 'plastic', 'bone'], 'glass', 'What breaks.'), size: sizeOf(0.5), pieces: w('Pieces', 0.6, 'How many fragments fly off.', ['two', 'few', 'several', 'many', 'dust']), settle: w('Settling', 0.5, 'How long pieces keep falling.', ['instant', 'short', 'normal', 'long', 'endless']), ...COMMON } },
+  splash: { label: 'Splash', help: 'Things hitting or moving in liquid.', params: {
+    liquid: pick('Liquid', ['water', 'mud', 'slime', 'lava'], 'water', 'Thicker liquids are lower and slower.'), size: sizeOf(0.5, 'Size of what falls in.'), spray: w('Spray', 0.5, 'Fine drops thrown up.', AMOUNT), bubbles: w('Bubbles', 0.5, 'Gurgling underneath.', AMOUNT), ...COMMON } },
+  whoosh: { label: 'Whoosh', help: 'Fast movement through air: swings, dashes, arrows.', params: {
+    size: sizeOf(0.4, 'Size of what is moving.'), speed: w('Speed', 0.6, 'Faster is shorter and brighter.', ['drifting', 'slow', 'brisk', 'fast', 'instant']), edge: w('Edge', 0.3, 'A thin blade whistles, a club does not.', ['blunt', 'rounded', 'flat', 'sharp', 'razor']), pass: w('Fly past', 0, 'Moves from left to right.', AMOUNT), ...COMMON } },
+  blast: { label: 'Blast', help: 'Explosions, gunshots and heavy magic.', params: {
+    size: sizeOf(0.6, 'Size of the explosion.'), crack: w('Crack', 0.6, 'Sharp shock at the start.', AMOUNT), fire: w('Fire', 0.6, 'Burning roar after the bang.', AMOUNT), debris: w('Debris', 0.4, 'Pieces raining down.', AMOUNT), ...COMMON } },
+  step: { label: 'Footstep', help: 'One step. Use Random takes for a walk.', params: {
+    surface: pick('Surface', ['wood', 'stone', 'gravel', 'snow', 'metal', 'grass', 'leaves', 'mud', 'sand', 'water', 'carpet'], 'gravel', 'What is stepped on.'), shoe: pick('Foot', ['boot', 'shoe', 'bare', 'armour'], 'boot', 'What is on the foot.'), size: w('Weight', 0.5, 'Weight of whoever is walking.', ['mouse', 'child', 'person', 'brute', 'giant']), drag: w('Heel to toe', 0.5, 'Stomp, or a slow roll of the foot.', ['stomp', 'run', 'walk', 'stroll', 'sneak']), ...COMMON } },
+  burn: { label: 'Fire', help: 'Torches, campfires and burning buildings.', params: {
+    size: sizeOf(0.4, 'Size of the fire.'), crackle: w('Crackle', 0.5, 'Snaps and pops.', AMOUNT), hiss: w('Hiss', 0.35, 'Steam and gas.', AMOUNT), length: secs(4, 20), ...COMMON } },
+  wind: { label: 'Wind', help: 'Breezes, storms and drafts.', params: {
+    strength: w('Strength', 0.5, 'Breeze to storm.', ['still', 'breeze', 'windy', 'gale', 'storm']), gusts: w('Gusts', 0.5, 'How uneven it is.', ['even', 'mild', 'shifting', 'gusty', 'wild']), whistle: w('Whistle', 0.2, 'Howling through gaps.', AMOUNT), length: secs(5, 20), ...COMMON } },
+  creak: { label: 'Creak', help: 'Hinges, floorboards, ropes and old ships.', params: {
+    material: pick('Material', ['wood', 'metal', 'rope'], 'wood', 'What is creaking.'), size: sizeOf(0.5), speed: w('Speed', 0.4, 'Slow ticking to a squeal.', ['ticking', 'slow', 'steady', 'quick', 'squealing']), length: secs(1.2), ...COMMON } },
+  rattle: { label: 'Rattle', help: 'Chains, keys, cutlery and loose parts.', params: {
+    material: pick('Material', SOLIDS.slice(0, 9), 'metal', 'What is rattling.'), size: sizeOf(0.2), amount: w('Amount', 0.5, 'How many pieces.', ['one', 'few', 'several', 'many', 'heap']), length: secs(0.7), ...COMMON } },
+};
+export const SUSTAINED = ['burn', 'wind', 'roll'];
 
 export const CURVES = ['exp', 'linear', 'smooth', 'hold'];
 

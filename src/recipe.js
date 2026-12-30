@@ -1,4 +1,4 @@
-import { METHODS, EFFECTS, ENV, REPEAT, LAYER, MOD, VARIATION, MASTER, CURVES } from './schema.js';
+import { METHODS, EFFECTS, ENV, REPEAT, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES } from './schema.js';
 import { isCurve, clamp, makeRng } from './dsp.js';
 
 export const FORMAT = 'audioforge/1';
@@ -10,12 +10,13 @@ export function createLayer(method, id) {
   return { id, name: METHODS[method].label, method, ...defaults(LAYER), params: defaults(METHODS[method].params), env: envDefaults(method), effects: [] };
 }
 export const createEffect = (type) => ({ type, ...defaults(EFFECTS[type].params) });
+export const createPart = (kind, id = kind) => ({ id, kind, ...defaults(PARTS[kind].params) });
 export const createRecipe = (name = 'untitled') => ({ format: FORMAT, name, description: '', seed: 1, sampleRate: 48000, layers: [], master: {} });
 
 // Adds every missing setting, so the engine and editor never have to guess.
 export function fillRecipe(r) {
   const o = clone(r);
-  o.format ??= FORMAT; o.name ??= 'untitled'; o.seed ??= 1; o.sampleRate ??= 48000;
+  o.format ??= FORMAT; o.name ??= 'untitled'; o.description ??= ''; o.seed ??= 1; o.sampleRate ??= 48000;
   o.layers = (o.layers || []).map((l, i) => ({
     ...l, id: l.id ?? `layer${i + 1}`, name: l.name ?? l.id ?? METHODS[l.method].label,
     ...Object.fromEntries(Object.entries(LAYER).map(([k, d]) => [k, l[k] ?? d.def])),
@@ -27,6 +28,9 @@ export function fillRecipe(r) {
   }));
   o.master = { ...defaults(MASTER), ...o.master, effects: (o.master?.effects || []).map((e) => ({ ...createEffect(e.type), ...e })) };
   o.variation = { ...defaults(VARIATION), ...o.variation };
+  o.perform = { ...defaults(PERFORM), ...o.perform };
+  o.space = { ...defaults(SPACE), ...o.space };
+  o.parts = (o.parts || []).map((p, i) => ({ id: `part${i + 1}`, ...defaults(PARTS[p.kind].params), ...p }));
   return o;
 }
 
@@ -49,7 +53,8 @@ export function compactRecipe(r) {
   });
   o.master = strip({ ...o.master, effects: undefined }, defaults(MASTER)); delete o.master.effects;
   const me = r.master?.effects || []; if (me.length) o.master.effects = me.map((e) => { const { type, ...rest } = e; return { type, ...strip(rest, defaults(EFFECTS[type].params)) }; });
-  o.variation = strip(o.variation, defaults(VARIATION)); if (!Object.keys(o.variation).length) delete o.variation;
+  for (const [k, d] of [['variation', VARIATION], ['perform', PERFORM], ['space', SPACE]]) { o[k] = strip(o[k], defaults(d)); if (!Object.keys(o[k]).length) delete o[k]; }
+  if (!o.parts?.length) delete o.parts;
   if (!Object.keys(o.master).length) delete o.master;
   if (!o.description) delete o.description;
   return o;
@@ -60,7 +65,7 @@ export function stringify(v, ind = '') {
   const flat = JSON.stringify(v);
   if (v === null || typeof v !== 'object') return flat;
   const oneLine = Array.isArray(v) ? `[${v.map((x) => stringify(x)).join(', ')}]` : `{ ${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${stringify(x)}`).join(', ')} }`;
-  if (oneLine.length + ind.length < 110 && !oneLine.includes('\n') && !(v.layers || v.params)) return Array.isArray(v) || Object.keys(v).length ? oneLine : flat;
+  if (oneLine.length + ind.length < 110 && !oneLine.includes('\n') && !(v.layers || v.params || v.kind && oneLine.length > 100)) return Array.isArray(v) || Object.keys(v).length ? oneLine : flat;
   const inner = ind + '  ';
   return Array.isArray(v)
     ? `[\n${v.map((x) => inner + stringify(x, inner)).join(',\n')}\n${ind}]`
@@ -113,7 +118,7 @@ export function validateRecipe(r) {
 
   if (!isObj(r)) return { errors: ['recipe: must be a JSON object.'], warnings };
   if (r.format !== undefined && r.format !== FORMAT) err('format', `"${r.format}" is not supported, expected "${FORMAT}".`);
-  const top = ['format', 'name', 'description', 'seed', 'sampleRate', 'layers', 'master', 'variation', 'notes', 'tags'];
+  const top = ['format', 'name', 'description', 'seed', 'sampleRate', 'layers', 'master', 'variation', 'perform', 'space', 'parts', 'notes', 'tags'];
   for (const k of Object.keys(r)) if (!top.includes(k)) err(k, `unknown setting.${near(k, top)}`);
   if (r.name !== undefined && typeof r.name !== 'string') err('name', 'must be text.');
   if (r.seed !== undefined && !isNum(r.seed)) err('seed', 'must be a number.');
@@ -121,7 +126,7 @@ export function validateRecipe(r) {
   if (!Array.isArray(r.layers)) { err('layers', 'must be a list.'); return { errors, warnings }; }
   if (!r.layers.length) warn('layers', 'no layers, the sound is silent.');
   if (r.layers.length > 64) err('layers', 'more than 64 layers.');
-  const ids = new Set(), own = ['id', 'name', 'method', 'params', 'env', 'repeat', 'mods', 'effects', 'mute', 'solo', 'locked', 'reverse', 'notes'];
+  const ids = new Set(), own = ['id', 'name', 'method', 'params', 'env', 'repeat', 'mods', 'effects', 'mute', 'solo', 'locked', 'reverse', 'notes', 'part'];
   r.layers.forEach((l, i) => {
     const p = `layers[${i}]${l?.id ? ` "${l.id}"` : ''}`;
     if (!isObj(l)) return err(p, 'must be an object.');
@@ -133,7 +138,7 @@ export function validateRecipe(r) {
     group(`${p}.params`, M, l.params); group(`${p}.env`, ENV, l.env); group(`${p}.repeat`, REPEAT, l.repeat); fxs(`${p}.effects`, l.effects);
     if (l.mods !== undefined && !Array.isArray(l.mods)) err(`${p}.mods`, 'must be a list.');
     else (l.mods || []).forEach((m, j) => {
-      const q = `${p}.mods[${j}]`, can = Object.keys(M).filter((k) => M[k].auto); if (!isObj(m)) return err(q, 'must be an object.');
+      const q = `${p}.mods[${j}]`, can = ['level', ...Object.keys(M).filter((k) => M[k].auto)]; if (!isObj(m)) return err(q, 'must be an object.');
       group(q, MOD, m, ['param']); if (!can.includes(m.param)) err(q, `"${m.param}" cannot be modulated here.${can.length ? near(m.param, can) : ''}`);
     });
   });
@@ -145,7 +150,9 @@ export function validateRecipe(r) {
       const next = r.layers.find((x, j) => (x?.id ?? `layer${j + 1}`) === cur.params.sourceLayer); if (!next) return err(p, `sourceLayer "${cur.params.sourceLayer ?? ''}" does not exist.`); cur = next;
     }
   });
-  group('master', MASTER, r.master, ['effects']); fxs('master.effects', r.master?.effects); group('variation', VARIATION, r.variation);
+  group('master', MASTER, r.master, ['effects']); fxs('master.effects', r.master?.effects); group('variation', VARIATION, r.variation); group('perform', PERFORM, r.perform); group('space', SPACE, r.space);
+  if (r.parts !== undefined && !Array.isArray(r.parts)) err('parts', 'must be a list.');
+  else { const seen = new Set(); (r.parts || []).forEach((p, i) => { const q = `parts[${i}]`; if (!isObj(p) || !Object.hasOwn(PARTS, p.kind)) return err(q, `unknown kind "${p?.kind}".${near(p?.kind, Object.keys(PARTS))}`); const id = p.id ?? `part${i + 1}`; if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) err(q, 'id must be letters, numbers, dashes or underscores.'); if (seen.has(id)) err(q, 'id is used twice.'); seen.add(id); group(`${q} "${id}"`, PARTS[p.kind].params, p, ['id', 'kind']); }); }
   if (r.master?.loop && !(r.master.duration > 0)) err('master.loop', 'needs master.duration above 0.');
   return { errors, warnings };
 }

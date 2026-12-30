@@ -10,6 +10,11 @@ export function hashSeed(...parts) {
   h ^= h >>> 16; h = Math.imul(h, 2246822507); h ^= h >>> 13;
   return h >>> 0;
 }
+// A repeatable random value (-1..1) for every whole number, remembered so it is only worked out once.
+export function randomTrack(...parts) {
+  const base = hashSeed(...parts), memo = [];
+  return (i) => (memo[i] ??= (hashSeed(base, i) / 4294967296) * 2 - 1);
+}
 export function makeRng(seed) { // mulberry32
   let a = seed >>> 0;
   const r = () => {

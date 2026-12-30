@@ -1,6 +1,6 @@
 {
   "name": "audioforge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Layered procedural sound effects from text recipes, exported to WAV",
   "type": "module",
   "bin": { "audioforge": "bin/audioforge.js" },

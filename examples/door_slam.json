@@ -1,0 +1,152 @@
+{
+  "format": "audioforge/1",
+  "name": "door_slam",
+  "description": "Door slam, built from parts.",
+  "seed": 1,
+  "sampleRate": 48000,
+  "layers": [
+    {
+      "id": "latch_contact",
+      "name": "Contact",
+      "method": "noise",
+      "gain": -5,
+      "params": { "color": "white", "filter": "bandpass", "cutoff": 10520, "resonance": 0.08 },
+      "env": { "attack": 0, "hold": 0.001305, "decay": 0.02635 },
+      "part": "latch"
+    },
+    {
+      "id": "latch_ring",
+      "name": "Metal ring",
+      "method": "modal",
+      "gain": -3,
+      "params": {
+        "material": "metal",
+        "freq": 1503,
+        "decay": 0.2919,
+        "damping": 0.6,
+        "modes": 16,
+        "brightness": 0.7416,
+        "irregular": 0.22,
+        "hardness": 0.96,
+        "noise": 0.2
+      },
+      "env": { "hold": 0.2335, "decay": 0.1022 },
+      "part": "latch"
+    },
+    {
+      "id": "door_contact",
+      "name": "Contact",
+      "method": "noise",
+      "gain": -5,
+      "start": 0.018,
+      "params": { "color": "white", "filter": "bandpass", "cutoff": 822.3, "resonance": 0.08 },
+      "env": { "attack": 0, "hold": 0.002797, "decay": 0.04929 },
+      "part": "door"
+    },
+    {
+      "id": "door_ring",
+      "name": "Hollow wood ring",
+      "method": "modal",
+      "start": 0.018,
+      "params": {
+        "material": "wood",
+        "freq": 84.35,
+        "decay": 1.07,
+        "damping": 0.9,
+        "brightness": 0.3612,
+        "irregular": 0.22,
+        "hardness": 0.62,
+        "noise": 0.25
+      },
+      "env": { "hold": 0.2139, "decay": 0.0936 },
+      "part": "door"
+    },
+    {
+      "id": "door_body",
+      "name": "Weight",
+      "method": "osc",
+      "gain": 2,
+      "start": 0.018,
+      "params": { "wave": "sine", "freq": { "curve": "exp", "points": [[0, 129.1], [0.0699, 67.92]] } },
+      "env": { "attack": 0.001, "hold": 0.01678, "decay": 0.1958 },
+      "effects": [{ "type": "drive", "amount": 4 }],
+      "part": "door"
+    },
+    {
+      "id": "frame_pieces",
+      "name": "Pieces",
+      "method": "modal",
+      "gain": -7,
+      "start": 0.06,
+      "params": {
+        "material": "wood",
+        "freq": 447.7,
+        "decay": 0.304,
+        "modes": 8,
+        "irregular": 0.85,
+        "hardness": 0.92,
+        "noise": 0.35
+      },
+      "env": { "hold": 0.12, "decay": 0.09 },
+      "repeat": { "count": 4, "interval": 0.075, "gainStep": -1.75, "jitter": 1 },
+      "part": "frame"
+    },
+    {
+      "id": "frame_small",
+      "name": "Smaller pieces",
+      "method": "modal",
+      "gain": -11,
+      "start": 0.06,
+      "params": {
+        "material": "wood",
+        "freq": 725.2,
+        "decay": 0.304,
+        "modes": 8,
+        "irregular": 0.85,
+        "hardness": 0.92,
+        "noise": 0.35
+      },
+      "env": { "hold": 0.12, "decay": 0.09 },
+      "repeat": { "count": 3, "gainStep": -2.33, "jitter": 1 },
+      "part": "frame"
+    }
+  ],
+  "parts": [
+    {
+      "id": "latch",
+      "material": "metal",
+      "striker": "metal",
+      "size": 0.22,
+      "ring": 0.25,
+      "weight": 0,
+      "rattle": 0,
+      "start": 0,
+      "level": -3,
+      "kind": "impact"
+    },
+    {
+      "id": "door",
+      "material": "hollow wood",
+      "striker": "wood",
+      "size": 0.72,
+      "ring": 0.4,
+      "weight": 0.9,
+      "rattle": 0,
+      "start": 0.018,
+      "level": 0,
+      "kind": "impact"
+    },
+    {
+      "id": "frame",
+      "material": "wood",
+      "size": 0.4,
+      "amount": 0.25,
+      "length": 0.3,
+      "start": 0.06,
+      "level": -7,
+      "kind": "rattle"
+    }
+  ],
+  "space": { "place": "room", "distance": 3 },
+  "perform": { "natural": 0.35 }
+}

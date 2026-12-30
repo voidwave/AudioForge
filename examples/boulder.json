@@ -1,0 +1,147 @@
+{
+  "format": "audioforge/1",
+  "name": "boulder",
+  "description": "Rolling boulder, built from parts.",
+  "seed": 1,
+  "sampleRate": 48000,
+  "layers": [
+    {
+      "id": "roll_rumble",
+      "name": "Rumble",
+      "method": "noise",
+      "gain": -2,
+      "params": {
+        "color": "brown",
+        "width": 0.2,
+        "cutoff": { "curve": "exp", "points": [[0, 243.5], [3, 170.4]] },
+        "resonance": 0.2
+      },
+      "env": { "attack": 0.12, "hold": 1.65, "decay": 1.35, "curve": 2 },
+      "effects": [
+        {
+          "type": "tremolo",
+          "rate": { "curve": "linear", "points": [[0, 2.262], [3, 1.583]] },
+          "depth": 0.55
+        },
+        { "type": "filter", "mode": "highpass", "cutoff": 45 }
+      ],
+      "part": "roll"
+    },
+    {
+      "id": "roll_surface",
+      "name": "Surface contact",
+      "method": "modal",
+      "gain": -5,
+      "params": {
+        "material": "stone",
+        "freq": 192.6,
+        "decay": 0.2,
+        "damping": 0.9,
+        "modes": 10,
+        "brightness": 0.385,
+        "irregular": 0.4,
+        "exciter": "scrape",
+        "scrapeTime": 10,
+        "roughness": 0.74
+      },
+      "env": { "attack": 0.12, "hold": 1.65, "decay": 1.35, "curve": 2 },
+      "effects": [
+        {
+          "type": "tremolo",
+          "rate": { "curve": "linear", "points": [[0, 2.262], [3, 1.583]] },
+          "depth": 0.7
+        }
+      ],
+      "part": "roll"
+    },
+    {
+      "id": "roll_bumps",
+      "name": "Bumps",
+      "method": "modal",
+      "gain": -4.6,
+      "params": {
+        "material": "stone",
+        "freq": 173.3,
+        "decay": 0.3,
+        "damping": 0.9,
+        "modes": 10,
+        "brightness": 0.44,
+        "irregular": 0.6,
+        "hardness": 0.65,
+        "noise": 0.35
+      },
+      "env": { "hold": 0.12, "decay": 0.1 },
+      "repeat": { "count": 9, "interval": 0.3167, "gainStep": -0.4, "jitter": 0.9 },
+      "part": "roll"
+    },
+    {
+      "id": "stop_contact",
+      "name": "Contact",
+      "method": "noise",
+      "gain": -4,
+      "start": 2.9,
+      "params": { "color": "white", "filter": "bandpass", "cutoff": 2505, "resonance": 0.08 },
+      "env": { "attack": 0, "hold": 0.00316, "decay": 0.05449 },
+      "part": "stop"
+    },
+    {
+      "id": "stop_ring",
+      "name": "Stone ring",
+      "method": "modal",
+      "gain": -3,
+      "start": 2.9,
+      "params": {
+        "material": "stone",
+        "freq": 224.3,
+        "decay": 0.9852,
+        "damping": 0.9,
+        "modes": 10,
+        "brightness": 0.5363,
+        "irregular": 0.22,
+        "hardness": 0.85,
+        "noise": 0.5
+      },
+      "env": { "hold": 0.1182, "decay": 0.05173 },
+      "part": "stop"
+    },
+    {
+      "id": "stop_body",
+      "name": "Weight",
+      "method": "osc",
+      "gain": -2,
+      "start": 2.9,
+      "params": { "wave": "sine", "freq": { "curve": "exp", "points": [[0, 114.2], [0.079, 60.12]] } },
+      "env": { "attack": 0.001, "hold": 0.01896, "decay": 0.2212 },
+      "effects": [{ "type": "drive", "amount": 4 }],
+      "part": "stop"
+    }
+  ],
+  "parts": [
+    {
+      "id": "roll",
+      "material": "stone",
+      "size": 0.85,
+      "speed": 0.5,
+      "bumps": 0.65,
+      "slowing": 0.4,
+      "length": 3,
+      "start": 0,
+      "level": 0,
+      "kind": "roll"
+    },
+    {
+      "id": "stop",
+      "material": "stone",
+      "striker": "stone",
+      "size": 0.8,
+      "ring": 0.5,
+      "weight": 1,
+      "rattle": 0,
+      "start": 2.9,
+      "level": -3,
+      "kind": "impact"
+    }
+  ],
+  "space": { "place": "cave", "distance": 6, "amount": 0.7 },
+  "perform": { "natural": 0.35 }
+}

@@ -2,15 +2,18 @@ import { METHODS, EFFECTS } from './schema.js';
 import { GENERATORS } from './methods.js';
 import { FX, fxTail, limit } from './effects.js';
 import { fillRecipe, validateRecipe } from './recipe.js';
-import { hashSeed, makeRng, isCurve, curveAt, lfo, clamp, semis, dbToGain, gainToDb, peakOf } from './dsp.js';
+import { hashSeed, randomTrack, makeRng, isCurve, curveAt, lfo, clamp, semis, dbToGain, gainToDb, peakOf } from './dsp.js';
 import { loudness } from './analyze.js';
+import { applyPerform } from './perform.js';
+import { applySpace, spaceTail } from './space.js';
 
 export const MAX_SECONDS = 60;
 
 // Turns settings into per-sample arrays, with range limits, pitch and modulation applied.
-function paramReader(defs, values, n, sr, { ratio = 1, mods = [], seed = 0 } = {}) {
+function paramReader(defs, values, n, sr, { ratio = 1, mods = [], seed = 0, natural = 0 } = {}) {
   const cache = {};
-  const moves = (k) => isCurve(values[k]) || mods.some((m) => m.param === k && m.depth > 0);
+  const drifts = (d) => natural > 0 && d.auto && d.unit === 'Hz';
+  const moves = (k) => isCurve(values[k]) || drifts(defs[k]) || mods.some((m) => m.param === k && m.depth > 0);
   const a = (k) => {
     if (cache[k]) return cache[k];
     const d = defs[k], v = values[k], o = new Float32Array(n), mul = d.pitch ? ratio : 1, lo = d.min * Math.min(1, mul), hi = d.pitch ? Math.min(d.max * Math.max(1, mul), sr * 0.49) : d.max;
@@ -20,10 +23,14 @@ function paramReader(defs, values, n, sr, { ratio = 1, mods = [], seed = 0 } = {
       let x = curveAt(v, 0);
       for (let i = 0; i < n; i += 8) { const y = v.curve === 'hold' ? x : curveAt(v, (i + 8) / sr); for (let j = 0; j < 8 && i + j < n; j++) o[i + j] = clamp((x + (y - x) * j / 8) * mul, lo, hi); x = v.curve === 'hold' ? curveAt(v, (i + 8) / sr) : y; }
     }
-    list.forEach((m, mi) => {
-      const rnd = (i) => (hashSeed(seed, k, mi, i) / 4294967296) * 2 - 1;
+    list.forEach((m) => { // random movements at the same rate move together
+      const rnd = randomTrack(seed, 'mod', m.rate);
       let x = 0; for (let i = 0; i < n; i++) { if (i % 8 === 0) x = lfo(m.wave, m.rate * i / sr, rnd); o[i] = clamp(o[i] * (1 + m.depth * x), lo, hi); }
     });
+    if (drifts(d)) { // slow wander: pitch by a fraction of a semitone, filters by more
+      const depth = natural * (k === 'cutoff' ? 0.22 : 0.035), at = randomTrack(seed, k, 'drift');
+      let x = 0; for (let i = 0; i < n; i++) { if (i % 16 === 0) x = 0.65 * lfo('random', 3.1 * i / sr, at) + 0.35 * lfo('random', 11.7 * i / sr + 50, at); o[i] = clamp(o[i] * (1 + depth * x), lo, hi); }
+    }
     return (cache[k] = o);
   };
   return { a, moves };
@@ -59,14 +66,14 @@ export function applyEffects(l, r, effects, sr) {
   return [l, r];
 }
 const tailOf = (effects) => Math.min(15, effects.reduce((s, e) => s + (e.bypass ? 0 : fxTail(e.type, clampPlain(EFFECTS[e.type].params, plain(e)))), 0));
-const blockDc = (x, sr) => { const k = 1 - 62.8 / sr; let y = 0, z = 0; for (let i = 0; i < x.length; i++) { const v = x[i]; y = v - z + k * y; z = v; x[i] = y; } }; // removes offset below about 10 Hz
+const blockDc = (x, sr) => { const k = 1 - 113 / sr; let y = 0, z = 0; for (let i = 0; i < x.length; i++) { const v = x[i]; y = v - z + k * y; z = v; x[i] = y; } }; // removes offset below about 18 Hz
 const extend = (x, n) => { if (x.length >= n) return x; const o = new Float32Array(n); o.set(x); return o; };
 
 function renderLayer(layer, all, opt) {
   const { sr, seed, cache } = opt, src = layer.method === 'granular' && layer.params.source === 'layer' ? all.find((x) => x.id === layer.params.sourceLayer) : null;
   const dep = src ? renderLayer(src, all, opt) : null;
-  const { gain, pan, start, name, mute, solo, locked, notes, ...sound } = layer;
-  const key = JSON.stringify([sound, seed, sr, opt.pitch, dep?.key]);
+  const { gain, pan, start, name, mute, solo, locked, notes, part, link, ...sound } = layer;
+  const key = JSON.stringify([sound, seed, sr, opt.pitch, opt.natural, dep?.key]);
   if (cache?.has(key)) { opt.used.add(key); return cache.get(key); }
 
   const env = layer.env, rep = layer.repeat, defs = METHODS[layer.method].params, base = plain(layer.params);
@@ -79,11 +86,13 @@ function renderLayer(layer, all, opt) {
   let l = new Float32Array(dryN), r = l;
   hits.forEach((hit, h) => {
     const ratio = semis(layer.pitch + opt.pitch + hit.pitch), hs = hashSeed(seed, layer.id, h);
-    const p = clampPlain(defs, { ...base }), reader = paramReader(defs, layer.params, hitN, sr, { ratio, mods: layer.mods, seed: hs });
+    const p = clampPlain(defs, { ...base }), reader = paramReader(defs, layer.params, hitN, sr, { ratio, mods: layer.mods, seed: hs, natural: opt.natural });
     const out = GENERATORS[layer.method]({ sr, n: hitN, rng: makeRng(hs), p, pitchRatio: ratio, ref: () => dep, ...reader });
     const [x, y] = Array.isArray(out) ? out : [out, out], o0 = Math.round(hit.at * sr);
     if (x !== y && l === r) r = l.slice();
-    const g = new Float32Array(hitN); for (let i = 0; i < hitN; i++) g[i] = envAt(env, i / sr) * hit.gain;
+    const g = new Float32Array(hitN), wander = randomTrack(hs, 'level'), swing = opt.natural * 0.28, pulse = layer.mods.filter((m) => m.param === 'level' && m.depth > 0);
+    for (let i = 0, w = 1; i < hitN; i++) { if (swing && i % 16 === 0) w = 1 + swing * lfo('random', 7.3 * i / sr, wander); g[i] = envAt(env, i / sr) * hit.gain * w; }
+    for (const m of pulse) { const at = randomTrack(hs, 'mod', m.rate); let x = 1; for (let i = 0; i < hitN; i++) { if (i % 8 === 0) x = 1 - m.depth * (0.5 - 0.5 * lfo(m.wave, m.rate * i / sr, at)); g[i] *= x; } }
     for (let i = 0; i < hitN && o0 + i < dryN; i++) { l[o0 + i] += x[i] * g[i]; if (l !== r) r[o0 + i] += y[i] * g[i]; }
   });
   blockDc(l, sr); if (r !== l) blockDc(r, sr);
@@ -106,8 +115,9 @@ function renderLayer(layer, all, opt) {
 export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
   const check = validateRecipe(recipe);
   if (check.errors.length) throw new Error(`Invalid recipe\n- ${check.errors.join('\n- ')}`);
-  const R = fillRecipe(recipe), sr = sampleRate || R.sampleRate, M = R.master, V = R.variation, vr = makeRng(hashSeed(R.seed, 'variation', variation));
-  const opt = { sr, seed: variation ? hashSeed(R.seed, variation) : R.seed, cache, used: new Set(), pitch: variation ? vr.bi() * V.pitch : 0 };
+  const base = fillRecipe(recipe), V = base.variation, vr = makeRng(hashSeed(base.seed, 'variation', variation)), pitchShift = variation ? vr.bi() * V.pitch : 0;
+  const { recipe: R, quieter } = applyPerform(base, variation ? vr.bi() * V.force : 0), sr = sampleRate || R.sampleRate, M = R.master;
+  const opt = { sr, seed: variation ? hashSeed(R.seed, variation) : R.seed, cache, used: new Set(), pitch: pitchShift, natural: clamp(R.perform.natural, 0, 1) };
   const solo = R.layers.some((l) => l.solo), warnings = [...check.warnings], parts = [];
   for (const layer of R.layers) {
     const dg = variation ? vr.bi() * V.gain : 0, dt = variation && layer.start > 0 ? vr.bi() * V.timing : 0;
@@ -118,10 +128,11 @@ export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
   }
   if (cache) for (const k of [...cache.keys()]) if (!opt.used.has(k) && cache.size > 80) cache.delete(k);
   const cross = M.loop ? Math.min(M.crossfade, M.duration) : 0, wanted = M.duration > 0 ? M.duration + cross : 0, cap = MAX_SECONDS * sr;
-  let n = wanted ? Math.ceil(wanted * sr) : Math.min(cap, Math.max(1, ...parts.map((p) => p.at + p.o.l.length)) + Math.ceil(tailOf(M.effects) * sr));
+  let n = wanted ? Math.ceil(wanted * sr) : Math.min(cap, Math.max(1, ...parts.map((p) => p.at + p.o.l.length)) + Math.ceil((tailOf(M.effects) + spaceTail(R.space)) * sr));
   let L = new Float32Array(n), Rr = new Float32Array(n);
   const place = (p, l, r, k = 1) => { const m = Math.min(p.o.l.length, l.length - p.at); for (let i = 0; i < m; i++) { l[p.at + i] += p.o.l[i] * p.gl * k; r[p.at + i] += p.o.r[i] * p.gr * k; } };
   parts.forEach((p) => place(p, L, Rr));
+  [L, Rr] = applySpace(L, Rr, R.space, sr);
   [L, Rr] = applyEffects(L, Rr, M.effects, sr);
 
   if (M.loop) { [L, Rr] = [seam(L, cross, M.duration, sr), seam(Rr, cross, M.duration, sr)]; n = L.length; }
@@ -137,6 +148,7 @@ export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
     if (M.normalize === 'peak') g = dbToGain(M.target) / pk;
     if (M.normalize === 'loudness') { g = dbToGain(M.target - loudness(L, Rr, sr).momentaryMax); limited = pk * g > dbToGain(-1); }
   }
+  g *= dbToGain(quieter); limited &&= pk * g > dbToGain(-1);
   if (limited) { [L, Rr] = limit(L, Rr, sr, g, dbToGain(-1), 0.06); warnings.push('the loudness target needed peak limiting.'); }
   else for (let i = 0; i < n; i++) { L[i] *= g; Rr[i] *= g; }
   if (M.normalize === 'none' && pk > 1) warnings.push(`peaks at ${gainToDb(pk).toFixed(1)} dBFS and will clip in 16 and 24 bit files.`);

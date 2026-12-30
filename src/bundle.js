@@ -2,13 +2,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
-const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'methods', 'effects', 'recipe', 'render'];
+const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'methods', 'effects', 'recipe', 'space', 'perform', 'render', 'events', 'tune', 'problems'];
 
 export function bundleEngine() {
   const body = ORDER.map((m) => `// --- ${m}\n{ // module\n` + 'MODULE' + `\n}\n`).map((wrap, i) => {
     const src = read(`src/${ORDER[i]}.js`), names = [];
     const code = src.replace(/^import \{([^}]+)\} from '[^']+';\n/gm, (_, list) => `const {${list}} = $m;\n`)
-      .replace(/^export (const|function) (\w+)/gm, (_, kind, n) => { names.push(n); return `${kind} ${n}`; }).replace(/^export \{([^}]+)\};\n/gm, '');
+      .replace(/^export (const|function\*?) (\w+)/gm, (_, kind, n) => { names.push(n); return `${kind} ${n}`; }).replace(/^export \{([^}]+)\};\n/gm, '');
     return wrap.replace('MODULE', () => `${code}Object.assign($m, { ${names.join(', ')} });`);
   }).join('');
   const api = [...read('src/index.js').matchAll(/export \{([^}]+)\}/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()));
