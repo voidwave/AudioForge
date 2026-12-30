@@ -23,9 +23,11 @@ Start-Sleep 2; Picture 'app'
 $ext = "$env:RUNNER_TEMP\extension"; Copy-Item "$home2\resources\AudioForge.mcpb" "$env:RUNNER_TEMP\e.zip"; Expand-Archive "$env:RUNNER_TEMP\e.zip" $ext -Force
 $answer = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_sounds","arguments":{"search":"laser"}}}' | node "$ext\mcp\index.js"; Must ("$answer" -match 'laser_zap') "The extension answered: $answer"; Must ("$answer" -match 'Open in the app') 'The extension did not reach the app'; Say 'The extension works on plain Node and reaches the running app'
 
+$w = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$root/.github/probe/watch.ps1", $home2, "$env:RUNNER_TEMP\two.txt" -PassThru -WindowStyle Hidden; Start-Sleep 2 # for now
 Setup 'Updating while the app is open'
 $before = (Get-ChildItem $sounds -Filter *.json).Count; Must ($before -ge 21) 'The sounds are gone after the update'
 node "$root/app/smoke.js" $home2 --real; Must ($LASTEXITCODE -eq 0) 'The smoke test failed after the update'
+Stop-Process $w -Force; Get-Content "$env:RUNNER_TEMP\two.txt" # for now
 
 Copy-Item "$home2\Uninstall AudioForge.exe" "$env:RUNNER_TEMP\u.exe"; Set-Content "$home2\mine.txt" 'a file of the person'
 $p = Start-Process "$env:RUNNER_TEMP\u.exe" "/S _?=$home2" -PassThru -Wait; Must ($p.ExitCode -eq 0) "Removing ended with $($p.ExitCode)"
