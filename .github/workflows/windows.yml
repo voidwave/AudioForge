@@ -1,4 +1,4 @@
-# Builds the Windows installer on Windows, installs it there, and tries the app and Claude's tools.
+# Builds the Windows installer on Windows, installs it there, and tries the app and Claude's tools. A tag such as v0.3.0 also puts it on the Releases page.
 name: Windows app
 on:
   pull_request:
@@ -47,3 +47,33 @@ jobs:
           name: Pictures
           path: dist/pictures
           if-no-files-found: ignore
+  release:
+    needs: installer
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Put the installer on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name "AudioForge for Windows" --dir files
+          gh release create "$GITHUB_REF_NAME" files/* --title "AudioForge ${GITHUB_REF_NAME#v}" --notes "Run the Setup file. In the app, press Claude at the top right to let Claude make sounds in it."
+  try: # for now, while the installer is being tried: a draft that only holds this run's files
+    needs: installer
+    if: always() && github.ref == 'refs/heads/claude/project-thread-ign6mo'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --dir files
+          cd files && zip -qr Pictures.zip Pictures && sha256sum "AudioForge for Windows"/*
+          gh release create "try-$GITHUB_RUN_ID" Pictures.zip "AudioForge for Windows"/* --draft --title "Trying the installer" --notes "Made by a test run, can be deleted."
