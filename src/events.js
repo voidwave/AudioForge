@@ -175,7 +175,7 @@ export function makeEvent(name, parts, { description = '', space, perform, maste
 /** A recipe from text, such as the answer of an AI: with or without a code fence, and with layers or only the blocks they come from. Throws with what is wrong. */
 export function readRecipe(text) {
   const r = JSON.parse(text.replace(/^\s*```\w*\n|```\s*$/g, '')), only = !r?.layers?.length && r?.parts?.length > 0, c = validateRecipe(only ? { ...r, layers: [] } : r); if (c.errors.length) throw new Error(c.errors.slice(0, 6).join('\n'));
-  if (!only) return fillRecipe(r); const { parts, layers, perform } = makeEvent(r.name || 'sound', r.parts, r); return fillRecipe({ ...r, parts, layers, perform });
+  const o = { ...createRecipe(), ...r }; if (!only) return fillRecipe(o); const { parts, layers, perform } = makeEvent(o.name, r.parts, r); return fillRecipe({ ...o, parts, layers, perform }); // in the usual order
 }
 
 const VARIES = ['surface', 'material', 'liquid'], variesBy = (p) => VARIES.find((k) => k in PARTS[p.kind].params);

@@ -54,6 +54,7 @@ test('mistakes in parts are explained', () => { const e = (p) => AF.validateReci
 test('a recipe can be read from an answer that only names the blocks', () => {
   const r = AF.readRecipe('```json\n{"name": "crypt", "seed": 7, "parts": [{"id": "door", "kind": "impact", "material": "stone", "size": 0.9}, {"kind": "rattle"}], "space": {"place": "cave"}, "perform": {"force": 0.7}}\n```\n');
   assert.deepEqual(r.parts.map((p) => p.id), ['door', 'rattle']); assert.ok(r.layers.length > 2 && r.layers.every((l) => l.part === 'door' || l.part === 'rattle')); assert.deepEqual([r.name, r.seed, r.space.place, r.perform.force, r.perform.natural], ['crypt', 7, 'cave', 0.7, 0.35]);
+  assert.match(AF.recipeToText(r), /^\{\s*"format": "audioforge\/1",\s*"name": "crypt",/);
   const whole = AF.fillRecipe(preset('door_slam')); assert.deepEqual(AF.readRecipe(AF.recipeToText(whole)), whole);
   for (const [text, why] of [['{"layers": 3}', /must be a list/], ['{"parts": [{"kind": "impct"}]}', /Did you mean "impact"/], ['{}', /must be a list/], ['[]', /JSON object/], ['no', /JSON/]]) assert.throws(() => AF.readRecipe(text), why);
 });
