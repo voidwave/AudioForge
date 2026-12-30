@@ -34,6 +34,9 @@ test('a folder of sounds keeps every version and never writes over a change it h
   l.remove('bang'); assert.ok(!l.has('bang')); l.write('bang', text(a)); assert.equal(l.versions('bang').length, 1); assert.throws(() => l.undelete('bang'), { code: 409 }); l.remove('bang'); l.undelete('bang'); assert.equal(l.read('bang').text, text(a)); assert.deepEqual(l.list().map((x) => x.name), ['bang', 'other']); assert.ok(!readdirSync(l.dir).some((f) => f.endsWith('.tmp')));
   for (let i = 0; i < 50; i++) l.write('other', text({ ...a, seed: i }), { by: 'claude' }); assert.equal(l.versions('other').length, 40);
 });
+test('a folder that is gone is explained', () => {
+  const file = join(fresh().dir, 'a-file'); writeFileSync(file, ''); const lib = openLibrary(join(file, 'sounds')); assert.deepEqual(lib.list(), []); assert.throws(() => lib.write('slam', text(slam()), { base: '' }), /can't be reached. Connect its drive/);
+});
 test('exporting replaces only its own files', () => {
   const l = fresh(), wav = AF.encodeWav(AF.render({ layers: [{ method: 'osc' }] })), f = l.export('a.wav', wav); assert.equal(f, join(l.dir, 'wav', 'a.wav')); l.export('a.wav', wav); utimesSync(f, 1, 1); assert.throws(() => l.export('a.wav', wav), { code: 409 }); l.export('a.wav', wav, { replace: true });
   const game = mkdtempSync(join(tmpdir(), 'af-game-')); writeFileSync(join(game, 'door.wav'), 'mine'); assert.throws(() => l.export('door.wav', wav, { folder: game }), /not made by AudioForge/); assert.equal(readFileSync(join(game, 'door.wav'), 'utf8'), 'mine'); assert.ok(existsSync(l.export('door_layers/ring.wav', wav, { folder: game })));

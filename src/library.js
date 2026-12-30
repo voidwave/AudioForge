@@ -40,6 +40,7 @@ export function openLibrary(dir) {
     /** Saves a recipe text. base: the version it was made from ('' for a new sound), or undefined to save in any case. by: 'app' for the person, otherwise the name of the program, such as 'Claude'. what: a few words about the change. */
     write(n, text, { base, by = 'app', what = '' } = {}) {
       const f = file(n), check = validateRecipe(JSON.parse(text)); if (check.errors.length) throw oops(400, check.errors[0]);
+      try { mkdirSync(dir, { recursive: true }); } catch { throw oops(500, `The folder ${dir} can't be reached. Connect its drive, or choose another folder in the menu of AudioForge.`); }
       const old = existsSync(f) ? readFileSync(f, 'utf8') : null; if (base !== undefined && (old === null ? '' : version(f)) !== base) throw oops(409, 'The file changed on disk.');
       if (old === text) return version(f); if (old !== null) remember(n, old, 'file', ''); // someone may have changed it without us
       put(f, text); remember(n, text, by, what); return version(f);
