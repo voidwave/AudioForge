@@ -1,0 +1,48 @@
+{
+  "format": "audioforge/1",
+  "name": "laser_zap",
+  "description": "Falling sci-fi laser with a metallic edge and a short room.",
+  "layers": [
+    {
+      "id": "beam",
+      "name": "Beam sweep",
+      "method": "osc",
+      "gain": -3,
+      "params": {
+        "wave": "saw",
+        "freq": { "curve": "exp", "points": [[0, 2600], [0.28, 160]] },
+        "voices": 3,
+        "detune": 18,
+        "width": 0.4,
+        "filter": "lowpass",
+        "cutoff": { "curve": "exp", "points": [[0, 12000], [0.3, 900]] },
+        "resonance": 0.35
+      },
+      "env": { "hold": 0.03, "decay": 0.28 }
+    },
+    {
+      "id": "edge",
+      "name": "Metal edge",
+      "method": "fm",
+      "gain": -6,
+      "params": {
+        "freq": { "curve": "exp", "points": [[0, 1500], [0.22, 220]] },
+        "ratio": 2.41,
+        "index": { "curve": "exp", "points": [[0, 9], [0.2, 0.5]] }
+      },
+      "env": { "decay": 0.24 }
+    },
+    {
+      "id": "click",
+      "name": "Trigger click",
+      "method": "noise",
+      "gain": -9,
+      "params": { "filter": "highpass", "cutoff": 3000 },
+      "env": { "attack": 0, "hold": 0.004, "decay": 0.03 }
+    }
+  ],
+  "master": {
+    "effects": [{ "type": "drive", "amount": 5 }, { "type": "reverb", "size": 0.25, "decay": 0.35, "mix": 0.14 }]
+  },
+  "variation": { "pitch": 1.5 }
+}

@@ -1,0 +1,55 @@
+{
+  "format": "audioforge/1",
+  "name": "water_splash",
+  "description": "Object dropping into water with trailing bubbles.",
+  "layers": [
+    {
+      "id": "slap",
+      "name": "Surface slap",
+      "method": "noise",
+      "gain": -3,
+      "params": {
+        "color": "pink",
+        "filter": "bandpass",
+        "cutoff": { "curve": "exp", "points": [[0, 1900], [0.3, 750]] },
+        "width": 0.6
+      },
+      "env": { "attack": 0.003, "hold": 0.03, "decay": 0.38 }
+    },
+    {
+      "id": "plunge",
+      "name": "Plunge",
+      "method": "physical",
+      "gain": -2,
+      "start": 0.03,
+      "params": {
+        "model": "liquid",
+        "freq": { "curve": "exp", "points": [[0, 330], [0.5, 620]] },
+        "rate": { "curve": "exp", "points": [[0, 60], [0.9, 10]] },
+        "bubble": 0.075,
+        "rise": 0.9,
+        "irregular": 0.6
+      },
+      "env": { "hold": 0.35, "decay": 0.7 }
+    },
+    {
+      "id": "spray",
+      "name": "Droplets",
+      "method": "granular",
+      "gain": -11,
+      "start": 0.1,
+      "params": {
+        "source": "sine",
+        "freq": 2500,
+        "spread": 22,
+        "density": { "curve": "exp", "points": [[0, 130], [0.8, 10]] },
+        "size": 14,
+        "shape": "percussive",
+        "width": 1
+      },
+      "env": { "attack": 0.03, "hold": 0.2, "decay": 0.8 }
+    }
+  ],
+  "master": { "effects": [{ "type": "reverb", "size": 0.45, "decay": 0.8, "mix": 0.15 }] },
+  "variation": { "pitch": 2, "gain": 2 }
+}

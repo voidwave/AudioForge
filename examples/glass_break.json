@@ -1,0 +1,68 @@
+{
+  "format": "audioforge/1",
+  "name": "glass_break",
+  "description": "Pane shattering, shards settling after.",
+  "layers": [
+    {
+      "id": "impact",
+      "name": "Impact",
+      "method": "noise",
+      "gain": -3,
+      "params": { "filter": "highpass", "cutoff": 2200 },
+      "env": { "attack": 0, "hold": 0.008, "decay": 0.09 }
+    },
+    {
+      "id": "pane",
+      "name": "Pane",
+      "method": "modal",
+      "gain": -4,
+      "params": {
+        "material": "glass",
+        "freq": 1150,
+        "decay": 0.35,
+        "modes": 14,
+        "irregular": 0.8,
+        "brightness": 0.9,
+        "hardness": 1
+      },
+      "env": { "hold": 0.3, "decay": 0.1 }
+    },
+    {
+      "id": "shards",
+      "name": "Shards",
+      "method": "modal",
+      "start": 0.03,
+      "params": {
+        "material": "glass",
+        "freq": 2600,
+        "decay": 0.4,
+        "modes": 8,
+        "irregular": 1,
+        "brightness": 0.8,
+        "hardness": 1
+      },
+      "env": { "hold": 0.22, "decay": 0.1 },
+      "repeat": { "count": 22, "interval": 0.021, "speedup": 1.09, "gainStep": -0.7, "jitter": 1 }
+    },
+    {
+      "id": "tinkle",
+      "name": "Tinkle",
+      "method": "granular",
+      "gain": -9,
+      "start": 0.08,
+      "params": {
+        "source": "click",
+        "freq": 4600,
+        "spread": 24,
+        "tone": 0.92,
+        "density": { "curve": "exp", "points": [[0, 150], [1, 8]] },
+        "size": 60,
+        "shape": "percussive",
+        "width": 1
+      },
+      "env": { "attack": 0.01, "hold": 0.2, "decay": 0.9 }
+    }
+  ],
+  "master": { "effects": [{ "type": "reverb", "size": 0.3, "decay": 0.6, "mix": 0.12 }] },
+  "variation": { "pitch": 2 }
+}

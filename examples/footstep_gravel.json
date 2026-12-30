@@ -1,0 +1,42 @@
+{
+  "format": "audioforge/1",
+  "name": "footstep_gravel",
+  "description": "One step on loose stones: heel, then toe.",
+  "layers": [
+    {
+      "id": "crunch",
+      "name": "Crunch",
+      "method": "granular",
+      "params": {
+        "source": "click",
+        "freq": 2100,
+        "spread": 26,
+        "tone": 0.4,
+        "density": { "curve": "linear", "points": [[0, 900], [0.06, 260], [0.11, 700], [0.24, 60]] },
+        "size": 9,
+        "shape": "percussive",
+        "width": 0.35
+      },
+      "env": { "attack": 0.004, "hold": 0.09, "decay": 0.2, "curve": 3 }
+    },
+    {
+      "id": "stones",
+      "name": "Bigger stones",
+      "method": "modal",
+      "gain": -7,
+      "params": { "material": "stone", "freq": 640, "decay": 0.5, "irregular": 0.6, "hardness": 0.8, "noise": 0.4 },
+      "env": { "hold": 0.08, "decay": 0.05 },
+      "repeat": { "count": 5, "interval": 0.036, "jitter": 0.9 }
+    },
+    {
+      "id": "thud",
+      "name": "Heel thud",
+      "method": "osc",
+      "gain": -8,
+      "params": { "wave": "sine", "freq": { "curve": "exp", "points": [[0, 130], [0.07, 62]] } },
+      "env": { "hold": 0.01, "decay": 0.09 }
+    }
+  ],
+  "master": { "target": -4 },
+  "variation": { "pitch": 2, "gain": 3 }
+}

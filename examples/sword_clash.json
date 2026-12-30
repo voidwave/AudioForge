@@ -1,0 +1,69 @@
+{
+  "format": "audioforge/1",
+  "name": "sword_clash",
+  "description": "Two blades meeting: bright modal ring over a hard contact.",
+  "layers": [
+    {
+      "id": "blade",
+      "name": "Blade ring",
+      "method": "modal",
+      "params": {
+        "material": "metal",
+        "freq": 920,
+        "decay": 1.5,
+        "damping": 0.7,
+        "modes": 16,
+        "stretch": 0.93,
+        "brightness": 0.88,
+        "irregular": 0.3,
+        "hardness": 0.95,
+        "noise": 0.3
+      },
+      "env": { "decay": 0.4 }
+    },
+    {
+      "id": "blade2",
+      "name": "Second blade",
+      "method": "modal",
+      "gain": -5,
+      "start": 0.006,
+      "pan": 0.25,
+      "params": {
+        "material": "plate",
+        "freq": 1370,
+        "decay": 0.9,
+        "modes": 20,
+        "brightness": 0.85,
+        "irregular": 0.4,
+        "hardness": 1
+      },
+      "env": { "hold": 0.8 }
+    },
+    {
+      "id": "scrape",
+      "name": "Edge scrape",
+      "method": "modal",
+      "gain": -13,
+      "start": 0.015,
+      "params": {
+        "material": "metal",
+        "freq": 2100,
+        "exciter": "scrape",
+        "scrapeTime": 0.22,
+        "roughness": 0.75,
+        "brightness": 0.8,
+        "decay": 0.25
+      },
+      "env": { "hold": 0.3, "decay": 0.15 }
+    },
+    {
+      "id": "hit",
+      "name": "Contact",
+      "method": "noise",
+      "gain": -6,
+      "params": { "filter": "bandpass", "cutoff": 3400, "resonance": 0.05 },
+      "env": { "attack": 0, "hold": 0.004, "decay": 0.045 }
+    }
+  ],
+  "master": { "effects": [{ "type": "reverb", "size": 0.4, "decay": 0.8, "mix": 0.12 }] }
+}

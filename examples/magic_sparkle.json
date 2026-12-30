@@ -1,0 +1,57 @@
+{
+  "format": "audioforge/1",
+  "name": "magic_sparkle",
+  "description": "Rising spell with a glittering tail.",
+  "layers": [
+    {
+      "id": "chime",
+      "name": "Chimes",
+      "method": "additive",
+      "gain": -3,
+      "params": {
+        "freq": 784,
+        "partials": 7,
+        "stretch": 1.05,
+        "tilt": 1.1,
+        "ring": 1.4,
+        "width": 0.7,
+        "shimmer": 0.35
+      },
+      "env": { "decay": 0.9 },
+      "repeat": { "count": 5, "interval": 0.075, "pitchStep": 3.5 }
+    },
+    {
+      "id": "dust",
+      "name": "Glitter",
+      "method": "granular",
+      "gain": -9,
+      "start": 0.12,
+      "params": {
+        "source": "sine",
+        "freq": { "curve": "linear", "points": [[0, 2600], [1, 5200]] },
+        "spread": 24,
+        "density": { "curve": "exp", "points": [[0, 20], [0.4, 90], [1.3, 12]] },
+        "size": 70,
+        "shape": "percussive",
+        "width": 1
+      },
+      "env": { "attack": 0.2, "decay": 0.8 }
+    },
+    {
+      "id": "rise",
+      "name": "Air rise",
+      "method": "noise",
+      "gain": -16,
+      "params": {
+        "filter": "bandpass",
+        "cutoff": { "curve": "exp", "points": [[0, 700], [0.5, 6500]] },
+        "resonance": 0.5,
+        "width": 0.8
+      },
+      "env": { "attack": 0.35, "hold": 0.03, "decay": 0.5 }
+    }
+  ],
+  "master": {
+    "effects": [{ "type": "chorus", "mix": 0.25 }, { "type": "reverb", "size": 0.8, "decay": 2.4, "mix": 0.32 }]
+  }
+}

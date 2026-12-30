@@ -1,0 +1,46 @@
+{
+  "format": "audioforge/1",
+  "name": "door_creak",
+  "description": "Old wooden door swinging slowly, then a latch.",
+  "layers": [
+    {
+      "id": "creak",
+      "name": "Hinge creak",
+      "method": "physical",
+      "params": {
+        "model": "creak",
+        "freq": { "curve": "smooth", "points": [[0, 520], [0.5, 760], [0.95, 610], [1.5, 880]] },
+        "rate": { "curve": "smooth", "points": [[0, 24], [0.4, 95], [0.9, 48], [1.45, 190]] },
+        "irregular": 0.3,
+        "decay": 0.5
+      },
+      "env": { "attack": 0.12, "hold": 1.05, "decay": 0.4, "curve": 2 }
+    },
+    {
+      "id": "groan",
+      "name": "Wood groan",
+      "method": "physical",
+      "gain": -11,
+      "params": {
+        "model": "bowed",
+        "freq": { "curve": "smooth", "points": [[0, 92], [0.7, 128], [1.5, 104]] },
+        "force": 0.8,
+        "noise": 0.7,
+        "brightness": 0.35
+      },
+      "env": { "attack": 0.3, "hold": 0.7, "decay": 0.5 },
+      "effects": [{ "type": "filter", "mode": "bandpass", "cutoff": 420 }]
+    },
+    {
+      "id": "latch",
+      "name": "Latch",
+      "method": "modal",
+      "gain": -5,
+      "start": 1.62,
+      "params": { "material": "wood", "freq": 310, "decay": 0.9, "hardness": 0.8, "noise": 0.5, "irregular": 0.4 },
+      "env": { "hold": 0.15, "decay": 0.1 },
+      "repeat": { "count": 2, "interval": 0.07, "pitchStep": 4, "gainStep": -5 }
+    }
+  ],
+  "master": { "effects": [{ "type": "reverb", "decay": 0.9, "damping": 3500, "mix": 0.16 }] }
+}

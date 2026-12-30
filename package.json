@@ -1,0 +1,14 @@
+{
+  "name": "audioforge",
+  "version": "0.1.0",
+  "description": "Layered procedural sound effects from text recipes, exported to WAV",
+  "type": "module",
+  "bin": { "audioforge": "bin/audioforge.js" },
+  "exports": { ".": "./src/index.js" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "node scripts/build.js",
+    "examples": "node bin/audioforge.js build examples -o out"
+  },
+  "engines": { "node": ">=18" }
+}

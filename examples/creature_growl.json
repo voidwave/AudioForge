@@ -1,0 +1,64 @@
+{
+  "format": "audioforge/1",
+  "name": "creature_growl",
+  "description": "Large beast growl with a moving throat.",
+  "layers": [
+    {
+      "id": "throat",
+      "name": "Throat",
+      "method": "osc",
+      "params": {
+        "wave": "saw",
+        "freq": { "curve": "smooth", "points": [[0, 58], [0.35, 84], [1.2, 46]] },
+        "voices": 3,
+        "detune": 35
+      },
+      "mods": [{ "param": "freq", "wave": "random", "rate": 32, "depth": 0.22 }],
+      "env": { "attack": 0.09, "hold": 0.55, "decay": 0.65, "curve": 3 },
+      "effects": [
+        { "type": "drive" },
+        {
+          "type": "formant",
+          "vowel": { "curve": "smooth", "points": [[0, 4], [0.4, 0.4], [1.2, 3.2]] },
+          "size": 1.55
+        }
+      ]
+    },
+    {
+      "id": "rattle",
+      "name": "Rattle",
+      "method": "physical",
+      "gain": -7,
+      "params": {
+        "model": "creak",
+        "freq": 210,
+        "rate": { "curve": "smooth", "points": [[0, 38], [0.4, 62], [1.2, 24]] },
+        "irregular": 0.5,
+        "brightness": 0.5,
+        "decay": 0.35
+      },
+      "env": { "attack": 0.1, "hold": 0.5, "decay": 0.6 }
+    },
+    {
+      "id": "breath",
+      "name": "Breath",
+      "method": "noise",
+      "gain": -14,
+      "params": {
+        "color": "pink",
+        "filter": "bandpass",
+        "cutoff": { "curve": "smooth", "points": [[0, 600], [0.4, 1700], [1.2, 700]] },
+        "resonance": 0.4
+      },
+      "env": { "attack": 0.2, "hold": 0.4, "decay": 0.7 }
+    }
+  ],
+  "master": {
+    "effects": [
+      { "type": "eq", "shape": "lowshelf", "freq": 120, "gain": 4 },
+      { "type": "compress", "threshold": -20 },
+      { "type": "reverb", "size": 0.6, "mix": 0.12 }
+    ]
+  },
+  "variation": { "pitch": 2.5 }
+}

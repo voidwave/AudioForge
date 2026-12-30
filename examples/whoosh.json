@@ -1,0 +1,35 @@
+{
+  "format": "audioforge/1",
+  "name": "whoosh",
+  "description": "Fast swing through the air.",
+  "layers": [
+    {
+      "id": "air",
+      "name": "Air",
+      "method": "noise",
+      "params": {
+        "color": "pink",
+        "filter": "bandpass",
+        "cutoff": { "curve": "smooth", "points": [[0, 350], [0.16, 2400], [0.42, 420]] },
+        "resonance": 0.35,
+        "width": 0.3
+      },
+      "env": { "attack": 0.15, "hold": 0.015, "decay": 0.26, "curve": 3 }
+    },
+    {
+      "id": "edge",
+      "name": "Blade tone",
+      "method": "physical",
+      "gain": -19,
+      "params": {
+        "model": "pipe",
+        "freq": { "curve": "smooth", "points": [[0, 500], [0.16, 960], [0.4, 560]] },
+        "force": 0.62,
+        "noise": 0.8,
+        "brightness": 0.4
+      },
+      "env": { "attack": 0.13, "hold": 0.02, "decay": 0.2 }
+    }
+  ],
+  "variation": { "pitch": 3, "gain": 2 }
+}

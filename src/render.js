@@ -1,0 +1,154 @@
+import { METHODS, EFFECTS } from './schema.js';
+import { GENERATORS } from './methods.js';
+import { FX, fxTail, limit } from './effects.js';
+import { fillRecipe, validateRecipe } from './recipe.js';
+import { hashSeed, makeRng, isCurve, curveAt, lfo, clamp, semis, dbToGain, gainToDb, peakOf } from './dsp.js';
+import { loudness } from './analyze.js';
+
+export const MAX_SECONDS = 60;
+
+// Turns settings into per-sample arrays, with range limits, pitch and modulation applied.
+function paramReader(defs, values, n, sr, { ratio = 1, mods = [], seed = 0 } = {}) {
+  const cache = {};
+  const moves = (k) => isCurve(values[k]) || mods.some((m) => m.param === k && m.depth > 0);
+  const a = (k) => {
+    if (cache[k]) return cache[k];
+    const d = defs[k], v = values[k], o = new Float32Array(n), mul = d.pitch ? ratio : 1, lo = d.min * Math.min(1, mul), hi = d.pitch ? Math.min(d.max * Math.max(1, mul), sr * 0.49) : d.max;
+    const list = mods.filter((m) => m.param === k && m.depth > 0);
+    if (!isCurve(v)) o.fill(clamp(v * mul, lo, hi));
+    else { // evaluated every 8 samples and joined with straight lines
+      let x = curveAt(v, 0);
+      for (let i = 0; i < n; i += 8) { const y = v.curve === 'hold' ? x : curveAt(v, (i + 8) / sr); for (let j = 0; j < 8 && i + j < n; j++) o[i + j] = clamp((x + (y - x) * j / 8) * mul, lo, hi); x = v.curve === 'hold' ? curveAt(v, (i + 8) / sr) : y; }
+    }
+    list.forEach((m, mi) => {
+      const rnd = (i) => (hashSeed(seed, k, mi, i) / 4294967296) * 2 - 1;
+      let x = 0; for (let i = 0; i < n; i++) { if (i % 8 === 0) x = lfo(m.wave, m.rate * i / sr, rnd); o[i] = clamp(o[i] * (1 + m.depth * x), lo, hi); }
+    });
+    return (cache[k] = o);
+  };
+  return { a, moves };
+}
+
+export function envLength(e) { return e.attack + e.hold + e.decay + (e.sustain > 0 ? e.sustainTime + e.release : 0); }
+export function envAt(e, t) {
+  const drop = (x) => (e.curve < 0.01 ? 1 - x : (Math.exp(-e.curve * x) - Math.exp(-e.curve)) / (1 - Math.exp(-e.curve)));
+  if (t < 0) return 0;
+  if (t < e.attack) return t / e.attack; t -= e.attack;
+  if (t < e.hold) return 1; t -= e.hold;
+  if (t < e.decay) return e.sustain + (1 - e.sustain) * drop(t / e.decay); t -= e.decay;
+  if (!(e.sustain > 0)) return 0;
+  if (t < e.sustainTime) return e.sustain; t -= e.sustainTime;
+  return t < e.release ? e.sustain * drop(t / e.release) : 0;
+}
+
+const plain = (params) => Object.fromEntries(Object.entries(params).map(([k, v]) => [k, isCurve(v) ? v.points[0][1] : v]));
+const clampPlain = (defs, p) => { for (const [k, d] of Object.entries(defs)) if (d.type === 'num' || d.type === 'int') p[k] = clamp(p[k], d.min, d.max); return p; };
+
+export function applyEffects(l, r, effects, sr) {
+  for (const e of effects) {
+    if (e.bypass) continue;
+    const defs = EFFECTS[e.type].params, p = clampPlain(defs, plain(e)), n = l.length;
+    const { a } = paramReader(defs, e, n, sr), mono = l === r;
+    let [x, y] = FX[e.type](l, r, { sr, p, a });
+    if (defs.mix && (isCurve(e.mix) || p.mix < 1)) {
+      const m = a('mix'), blend = (dry, wet) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = dry[i] * (1 - m[i]) + wet[i] * m[i]; return o; };
+      const same = mono && x === y; x = blend(l, x); y = same ? x : blend(r, y);
+    }
+    l = x; r = y;
+  }
+  return [l, r];
+}
+const tailOf = (effects) => Math.min(15, effects.reduce((s, e) => s + (e.bypass ? 0 : fxTail(e.type, clampPlain(EFFECTS[e.type].params, plain(e)))), 0));
+const blockDc = (x, sr) => { const k = 1 - 62.8 / sr; let y = 0, z = 0; for (let i = 0; i < x.length; i++) { const v = x[i]; y = v - z + k * y; z = v; x[i] = y; } }; // removes offset below about 10 Hz
+const extend = (x, n) => { if (x.length >= n) return x; const o = new Float32Array(n); o.set(x); return o; };
+
+function renderLayer(layer, all, opt) {
+  const { sr, seed, cache } = opt, src = layer.method === 'granular' && layer.params.source === 'layer' ? all.find((x) => x.id === layer.params.sourceLayer) : null;
+  const dep = src ? renderLayer(src, all, opt) : null;
+  const { gain, pan, start, name, mute, solo, locked, notes, ...sound } = layer;
+  const key = JSON.stringify([sound, seed, sr, opt.pitch, dep?.key]);
+  if (cache?.has(key)) { opt.used.add(key); return cache.get(key); }
+
+  const env = layer.env, rep = layer.repeat, defs = METHODS[layer.method].params, base = plain(layer.params);
+  const hitN = Math.max(1, Math.ceil(Math.min(MAX_SECONDS, envLength(env)) * sr)), rng = makeRng(hashSeed(seed, layer.id, 'repeat'));
+  const hits = []; let at = 0, gap = rep.interval;
+  for (let h = 0; h < rep.count && at < MAX_SECONDS; h++) {
+    const j = rep.jitter; hits.push({ at: Math.max(0, at + (h ? rng.bi() * j * gap * 0.35 : 0)), pitch: rep.pitchStep * h + rng.bi() * j * 2, gain: dbToGain(rep.gainStep * h - rng() * j * 6) }); at += gap; gap *= rep.speedup;
+  }
+  const dryN = Math.min(MAX_SECONDS * sr, Math.ceil(Math.max(...hits.map((h) => h.at)) * sr) + hitN);
+  let l = new Float32Array(dryN), r = l;
+  hits.forEach((hit, h) => {
+    const ratio = semis(layer.pitch + opt.pitch + hit.pitch), hs = hashSeed(seed, layer.id, h);
+    const p = clampPlain(defs, { ...base }), reader = paramReader(defs, layer.params, hitN, sr, { ratio, mods: layer.mods, seed: hs });
+    const out = GENERATORS[layer.method]({ sr, n: hitN, rng: makeRng(hs), p, pitchRatio: ratio, ref: () => dep, ...reader });
+    const [x, y] = Array.isArray(out) ? out : [out, out], o0 = Math.round(hit.at * sr);
+    if (x !== y && l === r) r = l.slice();
+    const g = new Float32Array(hitN); for (let i = 0; i < hitN; i++) g[i] = envAt(env, i / sr) * hit.gain;
+    for (let i = 0; i < hitN && o0 + i < dryN; i++) { l[o0 + i] += x[i] * g[i]; if (l !== r) r[o0 + i] += y[i] * g[i]; }
+  });
+  blockDc(l, sr); if (r !== l) blockDc(r, sr);
+  const pk = Math.max(peakOf(l), l === r ? 0 : peakOf(r)), ok = Number.isFinite(pk) && pk > 1e-7;
+  const scale = (x) => { for (let i = 0; i < x.length; i++) x[i] = ok ? x[i] / pk : 0; }; scale(l); if (r !== l) scale(r);
+  if (layer.reverse) { l.reverse(); if (r !== l) r.reverse(); }
+  const total = Math.min(MAX_SECONDS * sr, dryN + Math.ceil(tailOf(layer.effects) * sr)), mono = l === r;
+  l = extend(l, total); r = mono ? l : extend(r, total);
+  [l, r] = applyEffects(l, r, layer.effects, sr);
+  const res = { key, l, r, used: dryN, silent: !ok };
+  if (cache) { cache.set(key, res); opt.used.add(key); }
+  return res;
+}
+
+/**
+ * Renders a recipe to audio.
+ * options: variation (0 is the exact recipe, 1.. are random takes), sampleRate, cache (a Map kept between calls).
+ * Returns { sampleRate, left, right, duration, gainDb, layers: [{ id, name, start, left, right, silent }], warnings }.
+ */
+export function render(recipe, { variation = 0, sampleRate, cache } = {}) {
+  const check = validateRecipe(recipe);
+  if (check.errors.length) throw new Error(`Invalid recipe\n- ${check.errors.join('\n- ')}`);
+  const R = fillRecipe(recipe), sr = sampleRate || R.sampleRate, M = R.master, V = R.variation, vr = makeRng(hashSeed(R.seed, 'variation', variation));
+  const opt = { sr, seed: variation ? hashSeed(R.seed, variation) : R.seed, cache, used: new Set(), pitch: variation ? vr.bi() * V.pitch : 0 };
+  const solo = R.layers.some((l) => l.solo), warnings = [...check.warnings], parts = [];
+  for (const layer of R.layers) {
+    const dg = variation ? vr.bi() * V.gain : 0, dt = variation && layer.start > 0 ? vr.bi() * V.timing : 0;
+    if (layer.mute || (solo && !layer.solo)) continue;
+    const o = renderLayer(layer, R.layers, opt); if (o.silent) warnings.push(`layer "${layer.id}" is silent.`);
+    const g = dbToGain(clamp(layer.gain, -60, 12) + dg), t = (clamp(layer.pan, -1, 1) + 1) * Math.PI / 4;
+    parts.push({ layer, o, at: Math.round(Math.max(0, layer.start + dt) * sr), gl: g * Math.cos(t) * Math.SQRT2, gr: g * Math.sin(t) * Math.SQRT2 });
+  }
+  if (cache) for (const k of [...cache.keys()]) if (!opt.used.has(k) && cache.size > 80) cache.delete(k);
+  const cross = M.loop ? Math.min(M.crossfade, M.duration) : 0, wanted = M.duration > 0 ? M.duration + cross : 0, cap = MAX_SECONDS * sr;
+  let n = wanted ? Math.ceil(wanted * sr) : Math.min(cap, Math.max(1, ...parts.map((p) => p.at + p.o.l.length)) + Math.ceil(tailOf(M.effects) * sr));
+  let L = new Float32Array(n), Rr = new Float32Array(n);
+  const place = (p, l, r, k = 1) => { const m = Math.min(p.o.l.length, l.length - p.at); for (let i = 0; i < m; i++) { l[p.at + i] += p.o.l[i] * p.gl * k; r[p.at + i] += p.o.r[i] * p.gr * k; } };
+  parts.forEach((p) => place(p, L, Rr));
+  [L, Rr] = applyEffects(L, Rr, M.effects, sr);
+
+  if (M.loop) { [L, Rr] = [seam(L, cross, M.duration, sr), seam(Rr, cross, M.duration, sr)]; n = L.length; }
+  else {
+    if (!wanted) { // cut the tail once it is 72 dB below the peak
+      const floor = Math.max(peakOf(L), peakOf(Rr)) * 0.00025; let e = n; while (e > 1 && Math.abs(L[e - 1]) <= floor && Math.abs(Rr[e - 1]) <= floor) e--;
+      n = Math.min(n, e + Math.round(sr * 0.005)); L = L.slice(0, n); Rr = Rr.slice(0, n);
+    }
+    const f = Math.min(n, Math.round(sr * 0.005)); for (let i = 0; i < f; i++) { const g = i / f; L[n - 1 - i] *= g; Rr[n - 1 - i] *= g; }
+  }
+  const pk = Math.max(peakOf(L), peakOf(Rr)); let g = 1, limited = false;
+  if (pk > 1e-7) {
+    if (M.normalize === 'peak') g = dbToGain(M.target) / pk;
+    if (M.normalize === 'loudness') { g = dbToGain(M.target - loudness(L, Rr, sr).momentaryMax); limited = pk * g > dbToGain(-1); }
+  }
+  if (limited) { [L, Rr] = limit(L, Rr, sr, g, dbToGain(-1), 0.06); warnings.push('the loudness target needed peak limiting.'); }
+  else for (let i = 0; i < n; i++) { L[i] *= g; Rr[i] *= g; }
+  if (M.normalize === 'none' && pk > 1) warnings.push(`peaks at ${gainToDb(pk).toFixed(1)} dBFS and will clip in 16 and 24 bit files.`);
+  const layers = parts.map((p) => ({
+    id: p.layer.id, name: p.layer.name, start: p.at / sr, silent: p.o.silent,
+    stem() { const l = new Float32Array(M.loop ? Math.ceil(wanted * sr) : n), r = new Float32Array(l.length); if (p.at < l.length) place(p, l, r, g); return M.loop ? { left: seam(l, cross, M.duration, sr), right: seam(r, cross, M.duration, sr) } : { left: l, right: r }; },
+  }));
+  return { name: R.name, sampleRate: sr, left: L, right: Rr, duration: n / sr, loop: !!M.loop, gainDb: gainToDb(g), layers, warnings };
+}
+
+function seam(x, cross, dur, sr) {
+  const D = Math.round(dur * sr), c = Math.min(D, Math.round(cross * sr)), o = x.slice(0, D);
+  for (let i = 0; i < c; i++) { const t = i / c * Math.PI / 2; o[i] = x[i] * Math.sin(t) + (x[D + i] || 0) * Math.cos(t); }
+  return o;
+}

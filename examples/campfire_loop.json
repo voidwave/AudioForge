@@ -1,0 +1,64 @@
+{
+  "format": "audioforge/1",
+  "name": "campfire_loop",
+  "description": "Seamless six second fire bed.",
+  "layers": [
+    {
+      "id": "roar",
+      "name": "Low roar",
+      "method": "noise",
+      "gain": -9,
+      "params": { "color": "brown", "width": 0.5, "cutoff": 420 },
+      "mods": [{ "param": "cutoff", "wave": "random", "rate": 2.3, "depth": 0.45 }],
+      "effects": [{ "type": "filter", "mode": "highpass", "cutoff": 75 }],
+      "env": { "attack": 0, "hold": 7, "decay": 0.5 }
+    },
+    {
+      "id": "hiss",
+      "name": "Flame hiss",
+      "method": "noise",
+      "gain": -22,
+      "params": { "color": "pink", "width": 0.8, "filter": "bandpass", "cutoff": 3200 },
+      "mods": [{ "param": "cutoff", "wave": "random", "rate": 4, "depth": 0.35 }],
+      "env": { "attack": 0, "hold": 7, "decay": 0.5 }
+    },
+    {
+      "id": "crackle",
+      "name": "Crackle",
+      "method": "granular",
+      "gain": -1,
+      "params": {
+        "source": "click",
+        "freq": 2400,
+        "spread": 34,
+        "tone": 0.45,
+        "density": 13,
+        "size": 11,
+        "sizeSpread": 0.9,
+        "levelSpread": 0.95,
+        "shape": "percussive",
+        "width": 0.8
+      },
+      "env": { "attack": 0, "hold": 7 }
+    },
+    {
+      "id": "pops",
+      "name": "Wood pops",
+      "method": "granular",
+      "gain": -6,
+      "params": {
+        "source": "click",
+        "freq": 620,
+        "spread": 18,
+        "tone": 0.6,
+        "density": 1.6,
+        "size": 45,
+        "levelSpread": 0.8,
+        "shape": "percussive",
+        "width": 0.5
+      },
+      "env": { "attack": 0, "hold": 7 }
+    }
+  ],
+  "master": { "duration": 6, "loop": true, "crossfade": 0.8, "normalize": "loudness", "target": -22 }
+}

@@ -1,0 +1,68 @@
+{
+  "format": "audioforge/1",
+  "name": "explosion",
+  "description": "Heavy blast: crack, body, sub thump and falling debris.",
+  "layers": [
+    {
+      "id": "crack",
+      "name": "Crack",
+      "method": "noise",
+      "gain": 1,
+      "params": {
+        "color": "white",
+        "filter": "bandpass",
+        "cutoff": { "curve": "exp", "points": [[0, 5200], [0.12, 900]] },
+        "resonance": 0.1
+      },
+      "env": { "attack": 0, "hold": 0.012, "decay": 0.16 },
+      "effects": [{ "type": "drive", "amount": 16, "shape": "hard" }]
+    },
+    {
+      "id": "body",
+      "name": "Fire body",
+      "method": "noise",
+      "gain": -3,
+      "params": {
+        "color": "pink",
+        "width": 0.6,
+        "cutoff": { "curve": "exp", "points": [[0, 3800], [0.35, 900], [1.8, 130]] }
+      },
+      "env": { "attack": 0.008, "hold": 0.14, "decay": 1.7, "curve": 4 },
+      "effects": [{ "type": "drive", "amount": 14 }]
+    },
+    {
+      "id": "sub",
+      "name": "Sub thump",
+      "method": "osc",
+      "gain": -3,
+      "params": { "wave": "sine", "freq": { "curve": "exp", "points": [[0, 125], [0.35, 34]] } },
+      "env": { "hold": 0.08, "decay": 0.75 },
+      "effects": [{ "type": "drive", "amount": 9 }]
+    },
+    {
+      "id": "debris",
+      "name": "Falling debris",
+      "method": "granular",
+      "start": 0.22,
+      "params": {
+        "source": "click",
+        "freq": 1300,
+        "spread": 30,
+        "tone": 0.55,
+        "density": { "curve": "exp", "points": [[0, 110], [1.5, 8]] },
+        "size": 28,
+        "shape": "percussive",
+        "width": 0.9
+      },
+      "env": { "hold": 0.4, "decay": 1.3 }
+    }
+  ],
+  "master": {
+    "effects": [
+      { "type": "filter", "mode": "highpass", "cutoff": 32 },
+      { "type": "reverb", "size": 0.75, "decay": 1.6, "damping": 3500, "mix": 0.18 },
+      { "type": "limiter", "boost": 4 }
+    ]
+  },
+  "variation": { "pitch": 2, "gain": 2.5 }
+}

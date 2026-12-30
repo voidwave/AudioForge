@@ -1,0 +1,42 @@
+{
+  "format": "audioforge/1",
+  "name": "bow_shot",
+  "description": "String release, then an arrow leaving.",
+  "layers": [
+    {
+      "id": "string",
+      "name": "Bowstring",
+      "method": "physical",
+      "params": {
+        "model": "string",
+        "freq": { "curve": "exp", "points": [[0, 150], [0.12, 96]] },
+        "decay": 0.45,
+        "brightness": 0.55,
+        "position": 0.4
+      },
+      "env": { "hold": 0.2, "decay": 0.25 }
+    },
+    {
+      "id": "wood",
+      "name": "Limb knock",
+      "method": "modal",
+      "gain": -6,
+      "params": { "material": "wood", "freq": 240, "decay": 0.7, "hardness": 0.6, "noise": 0.3 },
+      "env": { "hold": 0.12, "decay": 0.08 }
+    },
+    {
+      "id": "arrow",
+      "name": "Arrow air",
+      "method": "noise",
+      "gain": -7,
+      "start": 0.025,
+      "params": {
+        "filter": "bandpass",
+        "cutoff": { "curve": "exp", "points": [[0, 3800], [0.35, 1100]] },
+        "resonance": 0.45
+      },
+      "env": { "attack": 0.03, "hold": 0.03, "decay": 0.32 }
+    }
+  ],
+  "variation": { "pitch": 1.5, "gain": 2 }
+}

@@ -1,0 +1,23 @@
+// Joins the engine's modules into one plain script, and the editor into one HTML file. No dependencies.
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
+const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'methods', 'effects', 'recipe', 'render'];
+
+export function bundleEngine() {
+  const body = ORDER.map((m) => `// --- ${m}\n{ // module\n` + 'MODULE' + `\n}\n`).map((wrap, i) => {
+    const src = read(`src/${ORDER[i]}.js`), names = [];
+    const code = src.replace(/^import \{([^}]+)\} from '[^']+';\n/gm, (_, list) => `const {${list}} = $m;\n`)
+      .replace(/^export (const|function) (\w+)/gm, (_, kind, n) => { names.push(n); return `${kind} ${n}`; }).replace(/^export \{([^}]+)\};\n/gm, '');
+    return wrap.replace('MODULE', () => `${code}Object.assign($m, { ${names.join(', ')} });`);
+  }).join('');
+  const api = [...read('src/index.js').matchAll(/export \{([^}]+)\}/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()));
+  return `// AudioForge engine, built from src/. Use: AudioForge.render(recipe)\nvar AudioForge = (() => {\n'use strict';\nconst $m = {};\n${body}return Object.freeze({ ${api.map((n) => `${n}: $m.${n}`).join(', ')} });\n})();\n`;
+}
+export function examples() {
+  return Object.fromEntries(readdirSync(`${root}examples`).filter((f) => f.endsWith('.json')).sort().map((f) => [f.slice(0, -5), JSON.parse(read(`examples/${f}`))]));
+}
+export function bundleEditor({ server = false } = {}) {
+  const safe = (x) => JSON.stringify(x).replace(/</g, '\\u003c');
+  return read('editor/index.html').replace('/*ENGINE*/', () => bundleEngine().replace(/<\/script/gi, '<\\/script')).replace('/*DATA*/', () => `const EXAMPLES = ${safe(server ? {} : examples())}, SERVER = ${server};`);
+}
