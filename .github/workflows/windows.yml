@@ -5,7 +5,6 @@ on:
     paths: ['app/**', 'editor/**', 'examples/**', 'mcp/**', 'skills/**', 'src/**', 'package.json', '.github/workflows/windows.yml']
   push:
     tags: ['v*']
-    branches: ['claude/project-thread-ign6mo'] # for now, while the installer is being tried
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +37,7 @@ jobs:
           path: |
             dist/AudioForge-Setup-*.exe
             dist/AudioForge.mcpb
+          retention-days: 14
       - name: Install it, try it, install it again over itself, and remove it
         shell: pwsh
         run: ./app/try-installer.ps1
@@ -46,6 +46,7 @@ jobs:
         with:
           name: Pictures
           path: dist/pictures
+          retention-days: 14
           if-no-files-found: ignore
   release:
     needs: installer
@@ -62,18 +63,3 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --name "AudioForge for Windows" --dir files
           gh release create "$GITHUB_REF_NAME" files/* --title "AudioForge ${GITHUB_REF_NAME#v}" --notes "Run the Setup file. In the app, press Claude at the top right to let Claude make sounds in it."
-  try: # for now, while the installer is being tried: a draft that only holds this run's files
-    needs: installer
-    if: always() && github.ref == 'refs/heads/claude/project-thread-ign6mo'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh run download "$GITHUB_RUN_ID" --dir files
-          cd files && zip -qr Pictures.zip Pictures && sha256sum "AudioForge for Windows"/*
-          gh release create "try-$GITHUB_RUN_ID" Pictures.zip "AudioForge for Windows"/* --draft --title "Trying the installer" --notes "Made by a test run, can be deleted."
