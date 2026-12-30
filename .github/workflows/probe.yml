@@ -1,0 +1,22 @@
+# Only for now: finds out why updating takes longer than installing.
+name: Probe
+on:
+  push:
+    branches: ['claude/project-thread-ign6mo']
+    paths: ['.github/workflows/probe.yml', '.github/probe/**']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: '974447346'
+        run: ./.github/probe/probe.ps1

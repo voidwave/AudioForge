@@ -1,0 +1,5 @@
+import { spawn } from 'node:child_process'; import { openSync } from 'node:fs'; import { join } from 'node:path'; import { connect } from 'node:net'; import { linkPath, ask } from '../../src/link.js';
+const [folder, name] = process.argv.slice(2), t0 = Date.now(), at = () => `${Date.now() - t0} ms`, out = openSync(join(process.env.RUNNER_TEMP, `out-${name.replaceAll(' ', '-')}.txt`), 'w');
+const app = spawn(join(folder, 'AudioForge.exe'), ['--enable-logging'], { stdio: ['ignore', out, out], detached: true, env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1' } }); app.on('exit', (c) => console.log(at(), 'the process ended with', c)); app.on('spawn', () => console.log(at(), 'spawned', app.pid));
+const open = () => new Promise((ok) => { const s = connect(linkPath()); s.on('connect', () => { s.destroy(); ok(true); }); s.on('error', () => ok(false)); });
+while (!(await open())) await new Promise((r) => { setTimeout(r, 50); }); console.log(at(), name, 'the pipe is there'); let s; while (!(s = await ask({ do: 'state' }))?.name) console.log(at(), 'no answer yet', s); console.log(at(), name, 'the page answers', s.name); process.exit(0);
