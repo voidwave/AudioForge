@@ -13,8 +13,8 @@ const passed = {
   },
   async changed({ name, who, made, what, from, gone }) {
     const updated = await poll(false, true), listen = () => passed.open({ name, play: true });
-    if (gone) { if (name === current) { delete drafts[name]; saved = text(); stop(); await another(); } say(`${who} deleted ${name}.`, ['Bring it back', () => bringBack(name)]); }
-    else if (from) { if (from === current) { delete drafts[from]; saved = text(); await load(name); } say(`${who} renamed ${from} to ${name}.`); }
+    if (gone) { if (name === current) await leave(); say(`${who} deleted ${name}.`, ['Bring it back', () => bringBack(name)]); }
+    else if (from) { if (from === current) { clearTimeout(saveT); clearTimeout(soonT); delete drafts[from]; saved = text(); await load(name); } say(`${who} renamed ${from} to ${name}.`); }
     else if (made) { const now = Date.now(); if (now - fresh.t > 8000) fresh.made.clear(); fresh.t = now; fresh.made.add(name); if (fresh.made.size > 1) say(`${who} made ${fresh.made.size} sounds.`, ['Play the last', listen]); else say(`${who} made ${name}.`, ['Open and play', listen]); }
     else if (name !== current) say(`${who} changed ${name}.`, ['Open and play', listen]); else if (updated) say(`${who}: ${what || 'changed this sound'}`, ['Play', () => auto(true)], ['Undo', () => step(undo, redo)]);
     return {};

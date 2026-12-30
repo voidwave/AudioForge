@@ -96,6 +96,7 @@ Section
     ExecWait '"$PLUGINSDIR\old.exe" /S /UPDATE _?=$R0'
   ${EndIf}
 
+  ClearErrors
   SetOutPath "$INSTDIR"
   File /r "${SOURCE}\*"
   WriteUninstaller "$INSTDIR\${UNEXE}"

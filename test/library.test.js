@@ -4,6 +4,7 @@ import { mkdtempSync, existsSync, readFileSync, readdirSync, utimesSync, writeFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as AF from '../src/index.js';
+import { editorApi } from '../src/api.js';
 import { change } from '../src/edit.js';
 import { cleanName, nameProblem, openLibrary } from '../src/library.js';
 import { ask, listen } from '../src/link.js';
@@ -41,4 +42,12 @@ test('exporting replaces only its own files', () => {
 test('the app and Claude\'s tools reach each other', async () => {
   process.env.AUDIOFORGE_LINK = `af-test-${process.pid}`; assert.equal(await ask({ do: 'state' }), null); const s = listen(async (m) => { if (m.do === 'bad') throw new Error('No.'); return { got: m.name }; }); await new Promise((r) => { s.once('listening', r); });
   assert.deepEqual(await ask({ do: 'open', name: 'دور' }), { got: 'دور' }); assert.deepEqual(await ask({ do: 'bad' }), { error: 'No.' }); await new Promise((r) => { s.close(r); }); delete process.env.AUDIOFORGE_LINK;
+});
+test('the page gets what it asks for, in the app as with the server', async () => {
+  const l = fresh(), asked = [], api = editorApi(() => l, { app: { open: (x) => { asked.push(x); return { ok: 1 }; } } }), go = async (method, url, body = '') => { const u = new URL(url, 'app://x'), r = await api({ method, path: u.pathname, query: u.searchParams, body: async () => Buffer.from(body) }); return { ...r, json: r.type === 'application/json' ? JSON.parse(r.data) : null }; };
+  const page = await go('GET', '/'), nonce = page.policy.match(/'nonce-([^']+)'/)[1]; assert.equal(page.data.match(/<script[^>]*>/g).length, page.data.split(`<script nonce="${nonce}"`).length - 1); assert.ok(!page.data.includes('https://fonts') && /APP = true/.test(page.data)); assert.notEqual((await go('GET', '/')).policy, page.policy);
+  for (const [, f] of page.data.matchAll(/url\((\/fonts\/[^)]+)\)/g)) assert.equal((await go('GET', f)).data.toString('latin1', 0, 4), 'wOF2', f); assert.equal((await go('GET', '/fonts/../../package.json')).status, 404); assert.equal((await go('GET', '/fonts/no.woff2')).status, 404);
+  const { json: { version } } = await go('PUT', '/api/recipe?name=slam&base=', text(slam())); assert.equal((await go('PUT', '/api/recipe?name=slam&base=1', text(slam()))).status, 409); assert.equal((await go('GET', '/api/recipe?name=slam')).json.version, version); assert.equal((await go('PUT', '/api/recipe?name=a%2Fb&base=', '{}')).status, 400);
+  assert.equal((await go('POST', '/api/rename?name=slam&to=bang')).status, 200); assert.equal((await go('GET', '/api/versions?name=bang')).json.length, 1); await go('DELETE', '/api/recipe?name=bang'); assert.deepEqual((await go('GET', '/api/files')).json.files, []); assert.equal((await go('POST', '/api/undelete?name=bang')).status, 200); assert.equal((await go('GET', '/api/files')).json.files[0].name, 'bang');
+  assert.deepEqual((await go('POST', '/api/app/open', '{"a":1}')).json, { ok: 1 }); assert.deepEqual(asked, [{ a: 1 }]); for (const [m, u, b, s] of [['POST', '/api/app/constructor', '{}', 404], ['GET', '/api/app/open', '', 404], ['POST', '/api/app/open', '{', 400], ['GET', '/api/none', '', 404]]) assert.equal((await go(m, u, b)).status, s, u);
 });

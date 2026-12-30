@@ -33,7 +33,7 @@ on('save', async () => { await save(); $('dMenu').close(); }); on('dup', async (
 on('revert', async () => { $('dMenu').close(); await load(current, { fresh: true }); auto(); }); $('dMenu').querySelector('form').onsubmit = (e) => { e.preventDefault(); rename(); };
 on('del', async () => {
   if (!SERVER && !sure) { sure = true; $('del').textContent = 'Tap again to delete'; return; } const n = current; if (SERVER && dirty()) await save(); try { await forget(n); } catch (e) { say(e.message); return; }
-  $('dMenu').close(); stop(); clearTimeout(saveT); clearTimeout(soonT); saved = text(); await another(); say(`${n} deleted.`, ...(SERVER ? [['Bring it back', () => bringBack(n)]] : []));
+  $('dMenu').close(); await leave(); say(`${n} deleted.`, ...(SERVER ? [['Bring it back', () => bringBack(n)]] : []));
 });
 on('theirs', () => load(current, { fresh: true })); on('mine', () => { fileVersion = versions[current] || ''; $('conflict').hidden = true; keepDraft(); });
 

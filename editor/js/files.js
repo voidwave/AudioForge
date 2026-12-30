@@ -57,7 +57,7 @@ async function write() {
     const r = await api(`${nameUrl(n)}&base=${encodeURIComponent(isNew ? '' : fileVersion)}&what=${encodeURIComponent(what)}`, { method: 'PUT', body: t }); writes++; versions[n] = r.version; if (isNew) names.push(n); if (unsaved) { unsaved = ''; say('Saved again.'); }
     if (n === current) { saved = t; fileVersion = r.version; $('conflict').hidden = true; keepDraft(); } else if (drafts[n]?.text === t) delete drafts[n]; return true;
   } catch (e) {
-    note = what; if (e.status === 409) $('conflict').hidden = false; else { if (unsaved !== e.message) say(`Not saved: ${e.message}`); unsaved = e.message; listSounds(); saveSoon(5000); } return false; // the draft stays, and it tries again
+    const why = e.status ? e.message : 'the server is not running'; note = what; if (e.status === 409) $('conflict').hidden = false; else { if (unsaved !== why) say(`Not saved: ${why}`); unsaved = why; listSounds(); saveSoon(5000); } return false; // the draft stays, and it tries again
   } finally { writing--; }
 }
 /** Without a folder, Save hands over the recipe as a file. */
@@ -76,6 +76,8 @@ async function poll(first, quiet) {
   if (dirty()) { $('conflict').hidden = false; return false; } if (poll.bad === v) return false; poll.bad = v; const done = await takeOver(); if (done && !quiet) say('Updated from disk.', ['Undo', () => step(undo, redo)]); return done;
 }
 async function forget(n) { if (SERVER && names.includes(n)) { await api(nameUrl(n), { method: 'DELETE' }); names = names.filter((x) => x !== n); } delete drafts[n]; }
+/** The open sound is gone, so nothing of it may be saved any more. Opens the next one. */
+async function leave() { clearTimeout(saveT); clearTimeout(soonT); delete drafts[current]; saved = text(); stop(); await another(); }
 async function bringBack(n) { try { await api(`/api/undelete?name=${encodeURIComponent(n)}`, { method: 'POST' }); await poll(false, true); await load(n); } catch (e) { say(e.message); } }
 async function blank() { const p = AF.EVENT_PRESETS.door_slam; addDraft('door_slam', AF.makeEvent('door_slam', p.parts, p)); return load('door_slam'); }
 /** Opens whatever comes next in the list. */
