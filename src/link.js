@@ -8,11 +8,13 @@ import { join } from 'node:path';
 const who = () => { try { return userInfo().username; } catch { return process.env.USERNAME || ''; } };
 export const linkPath = () => { const id = process.env.AUDIOFORGE_LINK || `audioforge-${createHash('sha256').update(who()).digest('hex').slice(0, 12)}`; return process.platform === 'win32' ? `\\\\.\\pipe\\${id}` : join(tmpdir(), `${id}.sock`); };
 
+/** Who is at work here. The tools put in the name of the AI program that started them. */
+export const me = { who: 'Claude' };
 /** Asks the app something, such as { do: 'open', name: 'door' }. Gives null when the app is not running. */
 export function ask(message, wait = 2500) {
   return new Promise((ok) => {
     let text = '', done = (x) => { done = () => {}; clearTimeout(timer); socket.destroy(); ok(x); }; const socket = connect(linkPath()), timer = setTimeout(() => done(null), wait);
-    socket.setEncoding('utf8'); socket.on('connect', () => socket.write(`${JSON.stringify(message)}\n`)); socket.on('error', () => done(null)); socket.on('close', () => done(null));
+    socket.setEncoding('utf8'); socket.on('connect', () => socket.write(`${JSON.stringify({ ...message, who: me.who })}\n`)); socket.on('error', () => done(null)); socket.on('close', () => done(null));
     socket.on('data', (d) => { text += d; if (text.includes('\n')) try { done(JSON.parse(text.slice(0, text.indexOf('\n')))); } catch { done(null); } });
   });
 }

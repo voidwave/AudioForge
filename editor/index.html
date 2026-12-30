@@ -18,6 +18,7 @@
   <button id="menu" class="sq" aria-label="Sound menu" title="Rename, duplicate, delete, save"><i data-icon="dots"></i></button>
   <nav id="modes" aria-label="Steps"><button data-m="make">Make</button><button data-m="refine">Refine</button><button data-m="layers">Layers</button><button data-m="export">Export</button></nav>
   <span class="gap"></span>
+  <button id="claude" hidden title="Connect Claude, and ideas for what to ask"><i class="led"></i>Claude</button>
   <button id="undo" class="sq" aria-label="Undo" title="Undo (Ctrl+Z)"><i data-icon="undo"></i></button>
   <button id="redo" class="sq" aria-label="Redo" title="Redo (Ctrl+Y)"><i data-icon="redo"></i></button>
 </header>
@@ -93,8 +94,10 @@
       <label class="line"><span class="gap">Random takes, so repeats don't sound the same</span> <input type="number" id="xTakes" min="0" max="50" value="0"></label>
       <div class="stack" id="xFam"><h3>Same sound in other materials</h3><label class="line">Change <select id="xPart"></select></label><p class="hint" id="xWhat"></p><div class="chips" id="xMats"></div><div class="row"><button type="button" id="xOpen">Open these as new sounds</button></div></div>
       <progress id="xProg" max="1" hidden></progress>
-      <button class="main" id="xGo">Export</button><p class="hint" id="xInfo"></p></form>
-    <div class="panel stack"><h2>Work with an AI</h2><p class="hint">Copy the recipe text to an AI to change it, then paste the answer here and apply.</p><textarea id="text" spellcheck="false" aria-label="Recipe text"></textarea><p id="textErr" class="bad" hidden></p>
+      <button class="main" id="xGo">Export</button><p class="hint" id="xInfo"></p>
+      <div class="row" id="xAsk" hidden><span class="gap bad" id="xAskText"></span><button type="button" id="xReplace">Replace</button></div>
+      <div class="row" id="xDirs" hidden><button type="button" id="xShow">Show files</button><button type="button" id="xDir">Change folder…</button></div></form>
+    <div class="panel stack"><h2 id="textHead">Work with an AI</h2><p class="hint" id="textInfo">Copy the recipe text to an AI to change it, then paste the answer here and apply.</p><textarea id="text" spellcheck="false" aria-label="Recipe text"></textarea><p id="textErr" class="bad" hidden></p>
       <div class="row"><button id="copy">Copy</button><button id="openFile">Open file</button><input type="file" id="file" accept=".json,application/json" hidden><span class="gap"></span><button id="apply" class="main">Apply</button></div></div>
   </section>
 </main>
@@ -104,11 +107,18 @@
 <div id="msg" role="status" hidden></div>
 <dialog id="dNew"><div class="stack"><div class="row"><h2 class="gap">New sound</h2><button data-close>Close</button></div><h3>Start from an event</h3><div class="cards" id="presets"></div><h3>Start from one part</h3><div class="cards" id="kinds"></div><h3>Start from a bare layer</h3><div class="cards" id="bare"></div></div></dialog>
 <dialog id="dMenu"><form class="stack"><div class="row"><h2 class="gap">This sound</h2><button type="button" data-close>Close</button></div>
-  <label>Name <span class="row"><input type="text" id="nName" maxlength="60" class="gap"><button id="rename">Rename</button></span></label><p id="nErr" class="bad" hidden></p>
+  <label>Name <span class="row"><input type="text" id="nName" maxlength="80" class="gap"><button id="rename">Rename</button></span></label><p id="nErr" class="bad" hidden></p>
   <div class="row"><button type="button" id="save" class="main">Save</button><button type="button" id="dup">Duplicate</button><button type="button" id="revert">Discard my changes</button><button type="button" id="del">Delete</button></div>
   <p class="hint" id="delInfo"></p>
+  <div id="pastBox" hidden><h3>Earlier versions</h3><div id="past"></div></div>
+  <div id="place" class="stack" hidden><h3>Your sounds</h3><p class="path" id="dir"></p><div class="row"><button type="button" id="showDir">Show folder</button><button type="button" id="setDir">Use another folder…</button></div></div>
   <label class="line"><input type="checkbox" id="autoplay" checked> Play after every change</label>
   <label class="line">Volume <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8"></label></form></dialog>
+<dialog id="dClaude"><div class="stack"><div class="row"><h2 class="gap" tabindex="-1" autofocus>Make sounds with Claude</h2><button data-close>Close</button></div>
+  <p id="cState"></p>
+  <details id="cSetup"><summary></summary><div id="cWays"></div></details>
+  <div id="cIdeas"><h3></h3><div id="cAsk"></div></div>
+  <p class="hint">Claude works in the same folder as this app. New sounds show up here, changes can be undone, and layers you lock stay as they are. <span id="cVersion"></span></p></div></dialog>
 <script id="engine">
 /*ENGINE*/
 </script>

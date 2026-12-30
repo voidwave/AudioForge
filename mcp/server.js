@@ -1,5 +1,6 @@
 // Puts the tools, the skill and the starting prompts together and serves them.
 import { readFileSync } from 'node:fs';
+import { ask, me } from '../src/link.js';
 import { files, skills } from './guide.js';
 import { serveMcp } from './protocol.js';
 import { tools } from './tools.js';
@@ -20,4 +21,7 @@ export const prompts = [
   { name: 'sound_set', title: 'Make a set of sounds', description: 'Plans and makes several matching sounds for a game.', arguments: [{ name: 'what', title: 'What are the sounds for?', description: 'For example: a small dungeon crawler with doors, chests, footsteps and three weapons', required: true }], text: ({ what }) => `Make a set of matching sound effects with AudioForge for this: ${what}\n\nCall guide first. List the sounds you plan in a few words each, then make them. Keep their loudness and space consistent. At the end, tell me what to listen for and ask whether to export them as WAV files.` },
   { name: 'review_sounds', title: 'Check my sounds', description: 'Looks through the folder for problems and uneven loudness.', arguments: [], text: () => 'Look through my AudioForge sounds with list_sounds and measure_sound. Tell me which ones have problems or are much louder or quieter than the others, and what you would change. Don\'t change anything until I say so.' },
 ];
-export const start = (streams) => serveMcp({ info, instructions, tools, prompts, files, skills }, streams);
+/** Names the program on the other side, for the person: "claude-ai" and its relatives are all Claude. */
+const nameOf = ({ name, title }) => (/claude-code/i.test(name) ? 'Claude Code' : /claude|anthropic|agent-mode/i.test(name) ? 'Claude' : `${title || name}`.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().slice(0, 40) || 'An AI');
+const hello = (client) => { me.who = nameOf(client); ask({ do: 'hello' }); };
+export const start = (streams) => serveMcp({ info, instructions, tools, prompts, files, skills, hello }, streams);

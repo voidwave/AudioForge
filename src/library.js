@@ -37,7 +37,7 @@ export function openLibrary(dir) {
     list() { return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json') && !nameProblem(f.slice(0, -5))).sort().map((f) => { try { return { name: f.slice(0, -5), version: version(join(dir, f)) }; } catch { return null; } }).filter(Boolean) : []; },
     has,
     read(n) { const f = file(n); if (!existsSync(f)) throw oops(404, `There is no sound called "${n}".`); return { text: readFileSync(f, 'utf8'), version: version(f) }; },
-    /** Saves a recipe text. base: the version it was made from ('' for a new sound), or undefined to save in any case. by: 'app', 'claude'. what: a few words about the change. */
+    /** Saves a recipe text. base: the version it was made from ('' for a new sound), or undefined to save in any case. by: 'app' for the person, otherwise the name of the program, such as 'Claude'. what: a few words about the change. */
     write(n, text, { base, by = 'app', what = '' } = {}) {
       const f = file(n), check = validateRecipe(JSON.parse(text)); if (check.errors.length) throw oops(400, check.errors[0]);
       const old = existsSync(f) ? readFileSync(f, 'utf8') : null; if (base !== undefined && (old === null ? '' : version(f)) !== base) throw oops(409, 'The file changed on disk.');

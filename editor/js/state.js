@@ -10,13 +10,14 @@ const layer = (id = sel) => R.layers.find((l) => l.id === id), partOf = (id = se
 const stillThere = (id) => id === '*' || !!layer(id) || !!partOf(id);
 function mendSelection() { if (!stillThere(sel)) sel = R.layers[0]?.id ?? '*'; if (!R.parts.some((p) => p.id === open)) open = R.parts[0]?.id ?? null; }
 
-function keepDraft() { if (!R) return; if (dirty()) drafts[current] = { text: text(), base: saved, version: fileVersion }; else delete drafts[current]; store.set(key(), { drafts, current, mode }); listSounds(); }
+// With a folder behind the editor every change is saved by itself, and a draft only lives until then. Without one, drafts are all there is.
+function keepDraft() { if (!R) return; if (dirty()) { drafts[current] = { text: text(), base: saved, version: fileVersion }; if (SERVER) saveSoon(); } else delete drafts[current]; store.set(key(), { drafts, current, mode }); listSounds(); }
 function listSounds() {
   const all = [...new Set([...names, ...Object.keys(drafts), current])].filter(Boolean).sort();
-  $('sound').replaceChildren(...all.map((n) => h('option', { value: n, textContent: (drafts[n] ? '• ' : '') + n, selected: n === current }))); listUndo();
+  $('sound').replaceChildren(...all.map((n) => h('option', { value: n, textContent: (drafts[n] && (!SERVER || unsaved) ? '• ' : '') + n, selected: n === current }))); if (APP) document.title = `${current} - AudioForge`; listUndo();
 }
 async function load(name, { fresh = false } = {}) {
-  let base = '', v = '';
+  let base = '', v = ''; if (SERVER && !fresh && R && name !== current && dirty()) await save();
   if (SERVER && names.includes(name)) { try { const f = await api(`/api/recipe?name=${encodeURIComponent(name)}`); base = f.text; v = f.version; } catch (e) { if (!drafts[name]) { say(e.message); return false; } } }
   else if (EXAMPLES[name]) base = AF.recipeToText(AF.fillRecipe(EXAMPLES[name]));
   let r; const d = fresh ? null : drafts[name];
@@ -37,7 +38,7 @@ function edit(k, fn) {
 /** An edit that is finished in one go: it is heard at once. */
 const act = (fn) => { if (edit('', fn)) auto(); };
 let saveT;
-function changed() { take = 0; $('ab').hidden = true; clearTimeout(saveT); saveT = setTimeout(keepDraft, 250); listUndo(); mendSelection(); refresh(); update(); }
+function changed() { if ($('msg').dataset.undo === 'true') $('msg').hidden = true; take = 0; $('ab').hidden = true; clearTimeout(saveT); saveT = setTimeout(keepDraft, 250); listUndo(); mendSelection(); refresh(); update(); }
 const listUndo = () => { $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; };
 function step(from, to) { if (!from.length || held) return; to.push(JSON.stringify(R)); R = JSON.parse(from.pop()); rev++; lastKey = ''; shut(); changed(); auto(); }
 

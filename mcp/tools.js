@@ -7,7 +7,7 @@ import * as AF from '../src/index.js';
 import { change, checkBlocks } from '../src/edit.js';
 import { reportText } from '../src/describe.js';
 import { cleanName, nameProblem, openLibrary } from '../src/library.js';
-import { ask } from '../src/link.js';
+import { ask, me } from '../src/link.js';
 import { soundImage } from '../src/png.js';
 import { readSettings, soundFolder } from '../src/settings.js';
 import { guideText } from './guide.js';
@@ -22,7 +22,7 @@ async function read(name, folder = lib()) {
 }
 /** Saves a sound and lets the app know. base: the version it was made from, '' if it is new. */
 async function save(name, recipe, base, what) {
-  const folder = lib(); try { folder.write(name, AF.recipeToText({ ...recipe, name }), { base, by: 'claude', what }); } catch (e) { throw e.code === 409 ? new Error(base === '' ? `There is a sound called "${name}" already. Use change_sound on it, or choose another name.` : `"${name}" was changed by the person just now. Read it again with get_sound, then repeat your change.`) : e; }
+  const folder = lib(); try { folder.write(name, AF.recipeToText({ ...recipe, name }), { base, by: me.who, what }); } catch (e) { throw e.code === 409 ? new Error(base === '' ? `There is a sound called "${name}" already. Use change_sound on it, or choose another name.` : `"${name}" was changed by the person just now. Read it again with get_sound, then repeat your change.`) : e; }
   await ask({ do: 'changed', name, made: base === '', what: what || '' }); return join(folder.dir, `${name}.json`);
 }
 /** Measurements, problems, warnings and a picture. */
@@ -147,7 +147,7 @@ export const tools = [
       if (action === 'rename') { l.rename(name, to); await tell(to, { from: name }); return `"${name}" is now called "${to}".`; }
       if (action === 'duplicate') { await save(to, s.recipe, '', `Copy of ${name}`); return `Copied "${name}" to "${to}".`; }
       if (action === 'delete') { l.remove(name); await tell(name, { gone: true }); return `Deleted "${name}". restore brings it back.`; }
-      const all = l.versions(name), text = all.map((v) => `- ${v.id}: ${when(v.id)}, ${v.by === 'claude' ? 'you' : v.by === 'app' ? 'the person' : 'a file'}${v.what ? `, ${v.what}` : ''}${v.now ? ' (this is the current one)' : ''}`).join('\n');
+      const all = l.versions(name), text = all.map((v) => `- ${v.id}: ${when(v.id)}, ${v.by === me.who ? 'you' : v.by === 'app' ? 'the person' : v.by === 'file' ? 'a file' : v.by}${v.what ? `, ${v.what}` : ''}${v.now ? ' (this is the current one)' : ''}`).join('\n');
       if (action === 'versions') return all.length ? `Versions of "${name}", newest first:\n${text}` : `"${name}" has no earlier versions.`;
       if (!version) throw new Error(`Say which version:\n${text || 'There are none.'}`); const old = AF.fillRecipe(JSON.parse(l.version(name, version).text)), locked = s.recipe.layers.filter((x) => x.locked);
       for (const x of locked) { const i = old.layers.findIndex((y) => y.id === x.id); if (i < 0) old.layers.push(x); else old.layers[i] = x; } await save(name, old, s.version, `Went back to ${when(version)}`); return `"${name}" is back to the version of ${when(version)}.${locked.length ? ` Locked layers stayed as they are: ${locked.map((x) => x.id).join(', ')}.` : ''}`;

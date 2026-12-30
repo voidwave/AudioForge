@@ -26,17 +26,23 @@ $('kinds').append(...Object.entries(PARTS).map(([k, p]) => startCard(p.label, p.
 $('bare').append(...Object.entries(METHODS).map(([k, m]) => startCard(m.label, `${m.help.split('.')[0]}.`, () => begin(k, { ...AF.createRecipe(k), layers: [AF.createLayer(k, k)] }, 'layers'))));
 $('sound').onchange = async (e) => { const n = e.target.value; keepDraft(); stop(); wake(); if (await load(n)) auto(); }; on('new', () => $('dNew').showModal()); let sure = false;
 on('menu', () => {
-  sure = false; $('nName').value = current; $('nErr').hidden = true; $('del').textContent = 'Delete'; $('del').hidden = !!EXAMPLES[current]; $('revert').disabled = !saved || !dirty(); $('save').textContent = SERVER ? 'Save' : 'Save recipe file';
-  $('delInfo').textContent = SERVER ? 'Deleted sounds are moved to .audioforge/deleted in your folder.' : 'Your sounds are kept in this browser. Save makes a recipe file you can keep elsewhere.'; $('dMenu').showModal();
+  sure = false; $('nName').value = current; $('nErr').hidden = true; $('del').textContent = 'Delete'; $('del').hidden = !!EXAMPLES[current]; $('save').hidden = $('revert').hidden = SERVER; $('revert').disabled = !saved || !dirty(); $('save').textContent = 'Save recipe file';
+  $('delInfo').textContent = SERVER ? 'Every change is saved by itself.' : 'Your sounds are kept in this browser. Save makes a recipe file you can keep elsewhere.'; drawPast(); if (APP) showPlace(); $('dMenu').showModal();
 });
 on('save', async () => { await save(); $('dMenu').close(); }); on('dup', async () => { const r = clone(R), n = freeName(`${current}_copy`); $('dMenu').close(); keepDraft(); addDraft(n, r); await load(n); say(`Now editing ${n}.`); });
 on('revert', async () => { $('dMenu').close(); await load(current, { fresh: true }); auto(); }); $('dMenu').querySelector('form').onsubmit = (e) => { e.preventDefault(); rename(); };
-on('del', async () => { if (!sure) { sure = true; $('del').textContent = 'Tap again to delete'; return; } const n = current; try { await forget(n); } catch (e) { say(e.message); return; } $('dMenu').close(); stop(); clearTimeout(saveT); const next = [...names, ...Object.keys(drafts)].sort()[0]; if (!(next && await load(next))) await blank(); say(`${n} deleted.`); });
+on('del', async () => {
+  if (!SERVER && !sure) { sure = true; $('del').textContent = 'Tap again to delete'; return; } const n = current; if (SERVER && dirty()) await save(); try { await forget(n); } catch (e) { say(e.message); return; }
+  $('dMenu').close(); stop(); clearTimeout(saveT); clearTimeout(soonT); saved = text(); await another(); say(`${n} deleted.`, ...(SERVER ? [['Bring it back', () => bringBack(n)]] : []));
+});
 on('theirs', () => load(current, { fresh: true })); on('mine', () => { fileVersion = versions[current] || ''; $('conflict').hidden = true; keepDraft(); });
 
+// The desktop app
+if (APP) { document.body.classList.add('app'); on('claude', showClaude); on('showDir', () => appDo('showFolder', { name: current })); on('setDir', async () => { await save(); const r = await appDo('chooseFolder'); if (r.folder) location.reload(); }); on('xShow', () => appDo('showExports')); on('xDir', async () => { const r = await appDo('chooseExports'); if (r.exports) { where = r; drawExport(); } }); }
+
 // Export
-$('xForm').onsubmit = (e) => { e.preventDefault(); exportFiles(); }; $('xPart').onchange = (e) => { famPart = e.target.value; mats = new Set(); drawFamily(); };
-on('xOpen', () => { const list = kin().map((x) => { const n = freeName(safeName(`${current}_${x.option.replace(/\W+/g, '_')}`)); addDraft(n, x.recipe); return n; }); if (!list.length) return; keepDraft(); say(`${list.length} new sound${list.length > 1 ? 's' : ''} in the list.`); mats = new Set(); drawFamily(); });
+$('xForm').onsubmit = (e) => { e.preventDefault(); exportFiles(); }; on('xReplace', () => exportFiles(true)); $('xPart').onchange = (e) => { famPart = e.target.value; mats = new Set(); drawFamily(); };
+on('xOpen', async () => { const list = await addSounds(kin().map((x) => ({ name: safeName(`${current}_${x.option.replace(/\W+/g, '_')}`), recipe: x.recipe }))); if (!list.length) return; say(`${list.length} new sound${list.length > 1 ? 's' : ''} in the list.`); mats = new Set(); drawFamily(); });
 on('copy', async () => { try { await navigator.clipboard.writeText($('text').value); say('Copied.'); } catch { $('text').select(); say('Select all and copy.'); } }); on('openFile', () => $('file').click()); $('file').onchange = async (e) => { const f = e.target.files[0]; if (f) $('text').value = await f.text(); e.target.value = ''; };
 on('apply', () => { try { const r = JSON.parse($('text').value.replace(/^\s*```\w*\n|```\s*$/g, '')), c = AF.validateRecipe(r); if (c.errors.length) throw new Error(c.errors.slice(0, 6).join('\n')); $('text').blur(); act(() => { R = AF.fillRecipe(r); }); say('Applied.'); } catch (e) { $('textErr').textContent = e.message; $('textErr').hidden = false; } });
 
@@ -47,7 +53,7 @@ const LAYER_KEYS = {
 };
 addEventListener('keydown', (e) => {
   const t = e.target, k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey, typing = t.matches?.('input:not([type=range]):not([type=checkbox]),textarea,select') || document.querySelector('dialog[open]');
-  if (m && k === 's') { e.preventDefault(); save(); return; } if (k === 'escape' && !$('pop').hidden) { shut(true); return; } if (typing || !R) return;
+  if (m && k === 's') { e.preventDefault(); if (SERVER) { if (R) save().then((ok) => ok && say('Saved. Every change is saved by itself.')); } else save(); return; } if (k === 'escape' && !$('pop').hidden) { shut(true); return; } if (typing || !R) return;
   if (m) { const key2 = { z: () => $(e.shiftKey ? 'redo' : 'undo').click(), y: () => $('redo').click(), d: () => mode === 'layers' && duplicate(sel), c: mode === 'layers' && !String(getSelection()) && (() => copyLayer(sel)), v: mode === 'layers' && pasteLayer }[k]; if (key2) { e.preventDefault(); key2(); } return; }
   if (e.altKey || !$('pop').hidden) return; if (k === ' ') { if (t.matches?.('summary,input[type=checkbox]')) return; e.preventDefault(); if (!e.repeat) $('play').click(); return; } if (k === 'home') { $('home').click(); return; } if (k === 'r') { $('cycle').click(); return; }
   if (mode === 'layers' && LAYER_KEYS[k] && !(k.startsWith('arrow') && t.type === 'range')) { e.preventDefault(); LAYER_KEYS[k](e); }
@@ -62,6 +68,6 @@ async function start(hot) {
   if (SERVER) { await poll(true); try { taste = await api('/api/taste'); } catch { /* none yet */ } } else taste = store.get('audioforge:taste');
   const s = hot?.drafts ? hot : store.get(key()); if (s?.drafts) Object.assign(drafts, s.drafts); setMode(['make', 'refine', 'layers', 'export'].includes(s?.mode) ? s.mode : 'make');
   const first = [s?.current, 'door_slam', ...names, ...Object.keys(drafts)].find((n) => n && (names.includes(n) || drafts[n])); if (!(first && await load(first))) for (const n of names) if (await load(n)) break;
-  if (!R) await blank(); drawVersions(); if (SERVER) setInterval(poll, 1500);
+  if (!R) await blank(); drawVersions(); if (SERVER) setInterval(poll, 1500); if (APP) appReady();
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => { if (R) keepDraft(); return { drafts, current, mode }; }); if (hot?.ready) hot.ready(start); else start(hot?.data);

@@ -27,9 +27,10 @@ export function readInput(schema, given) {
 /**
  * Serves until stdin closes. tools: [{ name, title, description, inputSchema, annotations, run(input, { signal, progress }) }], where run gives
  * a text or a list of content blocks. prompts: [{ name, title, description, arguments, text(args) }]. files: [{ uri, name, description, mimeType, text }].
- * skills: [{ uri, frontmatter, resources }].
+ * skills: [{ uri, frontmatter, resources }]. hello(client) runs when it is known which program is on the other side: { name, title }.
  */
-export function serveMcp({ info, instructions, tools, prompts, files, skills }, { input = process.stdin, output = process.stdout, end = () => process.exit(0) } = {}) {
+export function serveMcp({ info, instructions, tools, prompts, files, skills, hello = () => {} }, { input = process.stdin, output = process.stdout, end = () => process.exit(0) } = {}) {
+  let client; const meet = (c) => { if (isObj(c) && typeof c.name === 'string' && c.name !== client) { client = c.name; hello(c); } };
   const running = new Map(), send = (m) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`), bare = ({ run, text, ...x }) => x;
   const capabilities = { tools: {}, prompts: {}, resources: {}, extensions: { [SKILLS]: {} } };
   const answers = {
@@ -57,7 +58,7 @@ export function serveMcp({ info, instructions, tools, prompts, files, skills }, 
   async function request({ id, method, params }) {
     const p = isObj(params) ? params : {}, meta = isObj(p._meta) ? p._meta : {}, asked = meta[`${K}protocolVersion`], modern = asked !== undefined, stop = new AbortController(); running.set(id, stop);
     const token = meta.progressToken, progress = (done, total, message) => { if (token !== undefined && !stop.signal.aborted) send({ method: 'notifications/progress', params: { progressToken: token, progress: done, total, message } }); };
-    let reply;
+    let reply; meet(method === 'initialize' ? p.clientInfo : meta[`${K}clientInfo`]);
     try {
       if (modern && !MODERN.includes(asked)) throw new RpcError(-32022, 'Unsupported protocol version', { supported: MODERN, requested: asked });
       if (modern && !isObj(meta[`${K}clientCapabilities`])) throw new RpcError(-32602, `Missing ${K}clientCapabilities in _meta`);
