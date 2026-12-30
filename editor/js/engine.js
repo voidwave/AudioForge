@@ -2,7 +2,7 @@
 function host(AF, post) {
   const cache = new Map(), lines = new Map(); let halt = 0; const rest = () => new Promise((r) => setTimeout(r));
   const mix = (l, r) => { const o = new Float32Array(l.length); for (let i = 0; i < o.length; i++) o[i] = (l[i] + r[i]) / 2; return o; };
-  const slim = (s) => ({ left: s.left, right: s.right, sampleRate: s.sampleRate, duration: s.duration, loop: s.loop, warnings: s.warnings });
+  const slim = (s) => ({ left: s.left, right: s.right, sampleRate: s.sampleRate, duration: s.duration, loop: s.loop, cutDb: s.cutDb, warnings: s.warnings });
   const peaks = (x, sr) => { const W = Math.max(1, Math.round(sr / 200)), o = new Float32Array(Math.ceil(x.length / W)); for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]), j = Math.floor(i / W); if (a > o[j]) o[j] = a; } return o; }; // highest point of every 5 ms, for the meters
   const paint = (s, cols = 240, rows = 120) => { // spectrogram as pixels
     const m = mix(s.left, s.right), sp = AF.spectrogram(m, s.sampleRate, { frames: cols }), px = new Uint8ClampedArray(cols * rows * 4), f0 = 40, f1 = Math.min(20000, s.sampleRate / 2); let mx = 1e-9; for (const f of sp.frames) for (const v of f) if (v > mx) mx = v;
@@ -19,9 +19,9 @@ function host(AF, post) {
     // bare: only the sound. full: also what the Make and Refine steps show.
     render({ recipe, variation, bare, full }) {
       const s = AF.render(recipe, { cache, variation, ghosts: !bare }), sr = s.sampleRate, out = { sound: slim(s) }; if (bare) return out;
-      Object.assign(out, { stems: {}, starts: {}, lines: {}, levels: { '*L': peaks(s.left, sr), '*R': peaks(s.right, sr) }, loud: AF.loudness(s.left, s.right, sr).momentaryMax });
+      Object.assign(out, { stems: {}, starts: {}, uncut: {}, lines: {}, levels: { '*L': peaks(s.left, sr), '*R': peaks(s.right, sr) }, loud: AF.loudness(s.left, s.right, sr).momentaryMax });
       for (const l of s.layers) {
-        const t = l.stem(), m = mix(t.left, t.right); out.stems[l.id] = m; out.starts[l.id] = l.start; if (!l.muted) out.levels[l.id] = peaks(m, sr);
+        const t = l.stem(), m = mix(t.left, t.right); out.stems[l.id] = m; out.starts[l.id] = l.start; if (l.uncut) { const u = l.uncut(); out.uncut[l.id] = mix(u.left, u.right); } if (!l.muted) out.levels[l.id] = peaks(m, sr);
         if (!lines.has(l.key)) { lines.set(l.key, AF.spectrumLine(l.raw[0], l.raw[1], sr)); if (lines.size > 200) lines.delete(lines.keys().next().value); } out.lines[l.id] = lines.get(l.key).slice();
       }
       if (full) { out.stats = AF.analyze({ ...s, layers: [] }); out.feel = AF.measure(s); out.pic = paint(s); }

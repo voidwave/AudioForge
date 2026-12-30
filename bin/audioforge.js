@@ -96,7 +96,7 @@ async function renderFile(file, outPath, quiet) {
 }
 
 function describe(name) {
-  const M = AF.METHODS[name], E = AF.EFFECTS[name], groups = { perform: AF.PERFORM, space: AF.SPACE, env: AF.ENV, repeat: AF.REPEAT, layer: AF.LAYER, mods: AF.MOD, variation: AF.VARIATION, master: AF.MASTER };
+  const M = AF.METHODS[name], E = AF.EFFECTS[name], groups = { perform: AF.PERFORM, space: AF.SPACE, env: AF.ENV, repeat: AF.REPEAT, trim: AF.TRIM, layer: AF.LAYER, mods: AF.MOD, variation: AF.VARIATION, master: AF.MASTER };
   const D = M?.params || E?.params || groups[name]; if (!D) fail(`Unknown "${name}". Methods: ${Object.keys(AF.METHODS).join(', ')}. Effects: ${Object.keys(AF.EFFECTS).join(', ')}. Also: ${Object.keys(groups).join(', ')}.`);
   if (o.json) return console.log(JSON.stringify(M || E || D, null, 2));
   console.log(`${name}${M || E ? `: ${(M || E).help}` : ''}\n`);
@@ -113,8 +113,8 @@ const recipesIn = (dir) => { if (!existsSync(dir) || !statSync(dir).isDirectory(
 if (!cmd || o.help || cmd === 'help') console.log(HELP);
 else if (cmd === 'methods') {
   if (files[0]) describe(files[0]);
-  else if (o.json) console.log(JSON.stringify({ methods: AF.METHODS, effects: AF.EFFECTS, env: AF.ENV, repeat: AF.REPEAT, layer: AF.LAYER, mods: AF.MOD, variation: AF.VARIATION, master: AF.MASTER, perform: AF.PERFORM, space: AF.SPACE }, null, 2));
-  else { console.log('Methods'); for (const [k, m] of Object.entries(AF.METHODS)) console.log(`  ${k.padEnd(11)} ${m.help}`); console.log('\nEffects'); for (const [k, m] of Object.entries(AF.EFFECTS)) console.log(`  ${k.padEnd(11)} ${m.help}`); console.log('\nSettings of one: audioforge methods <name>. Also: env, repeat, layer, mods, variation, master, perform, space.'); }
+  else if (o.json) console.log(JSON.stringify({ methods: AF.METHODS, effects: AF.EFFECTS, env: AF.ENV, repeat: AF.REPEAT, trim: AF.TRIM, layer: AF.LAYER, mods: AF.MOD, variation: AF.VARIATION, master: AF.MASTER, perform: AF.PERFORM, space: AF.SPACE }, null, 2));
+  else { console.log('Methods'); for (const [k, m] of Object.entries(AF.METHODS)) console.log(`  ${k.padEnd(11)} ${m.help}`); console.log('\nEffects'); for (const [k, m] of Object.entries(AF.EFFECTS)) console.log(`  ${k.padEnd(11)} ${m.help}`); console.log('\nSettings of one: audioforge methods <name>. Also: env, repeat, trim, layer, mods, variation, master, perform, space.'); }
 } else if (cmd === 'new') {
   const f = need(0, 'file name'); if (existsSync(f)) fail(`${f} already exists.`);
   const r = AF.createRecipe(stem(f)), list = files.length > 1 ? files.slice(1) : ['osc'], seen = {};

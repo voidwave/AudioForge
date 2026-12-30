@@ -1,7 +1,8 @@
-import { TAU, clamp, semis, makeRng, oscSample, noiseArray, svf, down2, peakOf } from './dsp.js';
+import { TAU, clamp, semis, makeRng, hashSeed, oscSample, noiseArray, svf, down2, peakOf } from './dsp.js';
 
-// Each generator gets c = { sr, n, rng, p (plain values), a(name) -> value per sample, ref(id) -> buffer }
+// Each generator gets c = { sr, n, rng, seed, p (plain values), a(name) -> value per sample, ref(id) -> buffer }
 // and returns one mono Float32Array or a [left, right] pair. Levels are evened out afterwards.
+// What is drawn at random may not depend on n, or a longer sound would also change in pitch and character.
 
 const withFilter = (c, x) => (c.p.filter === 'none' ? x : svf(x, c.p.filter, c.a('cutoff'), c.a('resonance'), c.sr));
 const each = (out, fn) => (Array.isArray(out) ? out.map(fn) : fn(out));
@@ -31,7 +32,7 @@ function noise(c) {
   const { sr, n, p, rng } = c, d = p.color === 'crackle' ? c.a('density') : null;
   const m = noiseArray(p.color, n, rng, d, sr);
   if (!(p.width > 0)) return withFilter(c, m);
-  const s = noiseArray(p.color, n, rng, d, sr), l = new Float32Array(n), r = new Float32Array(n);
+  const s = noiseArray(p.color, n, makeRng(hashSeed(c.seed, 'side')), d, sr), l = new Float32Array(n), r = new Float32Array(n);
   const a = Math.cos(p.width * Math.PI / 4), b = Math.sin(p.width * Math.PI / 4);
   for (let i = 0; i < n; i++) { l[i] = m[i] * a + s[i] * b; r[i] = m[i] * a - s[i] * b; }
   return [withFilter(c, l), withFilter(c, r)];
@@ -63,7 +64,7 @@ const MATERIALS = {
   membrane: [[1, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501, 3.6, 3.652, 4.06, 4.154], 0.9, 0.5],
 };
 function modal(c) {
-  const { sr, n, p, rng } = c, f = c.a('freq'), rows = [];
+  const { sr, n, p, rng } = c, f = c.a('freq'), rows = [], scrape = p.exciter === 'scrape', own = scrape ? makeRng(hashSeed(c.seed, 'body')) : rng;
   if (p.material === 'custom') for (const [r, g = 1, d = 1] of p.partials) rows.push([r, g, d]);
   else {
     const [base, damp, ring] = MATERIALS[p.material], shape = makeRng(77);
@@ -74,7 +75,7 @@ function modal(c) {
     }
   }
   // exciter
-  const ex = new Float32Array(n), scrape = p.exciter === 'scrape';
+  const ex = new Float32Array(n);
   if (scrape) {
     const m = Math.min(n, Math.round(p.scrapeTime * sr)), rate = 60 + 900 * (1 - p.roughness); let next = 0, bump = 0;
     const k = Math.exp(-1 / (0.0008 * sr));
@@ -85,12 +86,12 @@ function modal(c) {
   } else {
     const w = Math.max(2, Math.round(sr * 0.006 * Math.pow(0.01, p.hardness)));
     for (let i = 0; i < Math.min(w, n); i++) ex[i] = (1 - Math.cos(TAU * (i + 1) / (w + 1))) / w;
-    const m = Math.min(n, Math.round(sr * 0.012));
-    for (let i = 0; i < m; i++) ex[i] += rng.bi() * p.noise * 0.12 * (1 - i / m) ** 2;
+    const m = Math.round(sr * 0.012);
+    for (let i = 0; i < m; i++) { const v = rng.bi() * p.noise * 0.12 * (1 - i / m) ** 2; if (i < n) ex[i] += v; }
   }
   const o = new Float32Array(n), bend = c.moves('freq');
   for (const [r0, g, d] of rows) {
-    const r = Math.pow(r0, p.stretch) * (1 + rng.bi() * p.irregular * 0.06), lv = g * (1 - rng() * p.irregular * 0.5);
+    const r = Math.pow(r0, p.stretch) * (1 + own.bi() * p.irregular * 0.06), lv = g * (1 - own() * p.irregular * 0.5);
     if (f[0] * r > sr * 0.45 && !bend) continue;
     const q = Math.pow(0.001, 1 / (Math.max(0.003, p.decay * d) * sr));
     let x = 0, y = 0, cs = 0, sn = 0;

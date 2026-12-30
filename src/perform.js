@@ -18,12 +18,13 @@ export function pushTone(l, k) {
   const defs = METHODS[l.method].params;
   for (const [name, how, amount] of PUSH[l.method]) { const d = defs[name]; l.params[name] = each(l.params[name], (y) => tidy(clamp(how === 'x' ? y * Math.pow(2, k * amount) : y + (y || amount > 0.15 ? k * amount : 0), d.min, d.max))); }
 }
-/** Makes everything about a layer that takes time last longer or shorter: envelope, ringing, glides, repeats and its start. Changes l. */
+/** Makes everything about a layer that takes time last longer or shorter: envelope, ringing, glides, repeats, cuts and its start. Changes l. */
 export function stretchTime(l, by) {
   const defs = METHODS[l.method].params, warp = (o) => { for (const n of Object.keys(o)) if (isCurve(o[n])) o[n] = { ...o[n], points: o[n].points.map(([t, y]) => [tidy(t * by), y]) }; };
   for (const t of ['attack', 'hold', 'decay', 'sustainTime', 'release']) l.env[t] = tidy(l.env[t] * by);
   for (const t of TIMES[l.method] || []) l.params[t] = tidy(clamp(l.params[t] * by, defs[t].min, defs[t].max));
-  warp(l.params); l.effects = l.effects.map((e) => { const c = { ...e }; warp(c); return c; }); l.repeat.interval = tidy(l.repeat.interval * by); l.start = tidy(l.start * by);
+  warp(l.params); l.effects = l.effects.map((e) => { const c = { ...e }; warp(c); return c; }); l.repeat.interval = tidy(l.repeat.interval * by);
+  l.start = +(l.start * by).toFixed(5); if (l.trim) for (const t of Object.keys(l.trim)) l.trim[t] = +(l.trim[t] * by).toFixed(5); // rounded alike, so a cut leaves the rest in place
 }
 
 /**
@@ -35,7 +36,7 @@ export function applyPerform(R, extraForce = 0) {
   if (!f && !s) return { recipe: R, quieter: 0 };
   const stretch = R.master.loop ? 1 : Math.pow(2, s * 0.7);
   const layers = R.layers.map((l0) => {
-    const l = { ...l0, params: { ...l0.params }, env: { ...l0.env }, repeat: { ...l0.repeat } }, k = f * clamp(l.link, 0, 2);
+    const l = { ...l0, params: { ...l0.params }, env: { ...l0.env }, repeat: { ...l0.repeat }, trim: { ...l0.trim } }, k = f * clamp(l.link, 0, 2);
     if (k) {
       pushTone(l, k); l.gain += k * 10; l.env.decay *= Math.pow(2, k * 0.35); l.env.attack *= Math.pow(2, -k * 0.6);
       l.effects = l.effects.map((e) => (e.type === 'drive' ? { ...e, amount: each(e.amount, (y) => clamp(y + 7 * k, 0, 48)) } : e));

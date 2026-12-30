@@ -99,20 +99,20 @@ function fit(c) {
 const FONT = 'Barlow, "Segoe UI", system-ui, sans-serif';
 const C = { ink: '#e8ebed', soft: '#a6afb6', grid: '#262b30', line: '#3a4046', well: '#0f1113', hot: '#ff5a4d' };
 const PALETTE = ['#f2b640', '#5aa8f5', '#5fd3b2', '#ea8fc4', '#b9d257', '#ab9bf7', '#d9b38c', '#6fd0e8'], MASTER = '#cfd6da';
-/** Draws samples as a filled waveform between two pixel columns. at(x) gives the time at a column. thin: leave silence empty. */
-function trace(g, x, sr, { from, to, at, mid, tall, peak, colour, bend = 1, thin }) {
+/** Draws samples as a filled waveform between two pixel columns. at(x) gives the time at a column, gain(x) how loud it is drawn. thin: leave silence empty. */
+function trace(g, x, sr, { from, to, at, mid, tall, peak, colour, bend = 1, thin, gain = () => 1 }) {
   g.fillStyle = colour; const n = x.length, size = (v) => (bend === 1 ? v / peak : Math.sign(v) * (Math.abs(v) / peak) ** bend) * tall;
   const dense = (at(from + 1) - at(from)) * sr;
   if (dense < 1.5) { // zoomed in so far that single samples show
     g.strokeStyle = colour; g.lineWidth = 1.5; g.beginPath(); let first = true;
-    for (let i = from; i <= to; i++) { const k = at(i) * sr, j = Math.floor(k); if (j < 0 || j + 1 >= n) continue; const v = size(x[j] + (x[j + 1] - x[j]) * (k - j)); if (first) g.moveTo(i, mid - v); else g.lineTo(i, mid - v); first = false; }
+    for (let i = from; i <= to; i++) { const k = at(i) * sr, j = Math.floor(k); if (j < 0 || j + 1 >= n) continue; const v = size((x[j] + (x[j + 1] - x[j]) * (k - j)) * gain(i)); if (first) g.moveTo(i, mid - v); else g.lineTo(i, mid - v); first = false; }
     g.stroke(); return;
   }
   const col = 1 / Math.min(2, devicePixelRatio || 1); // one column for each dot of the screen
   for (let i = from; i < to; i += col) {
     const a = Math.max(0, Math.floor(at(i) * sr)), b = Math.min(n, Math.max(a + 1, Math.floor(at(i + col) * sr))); if (a >= n) break;
     let lo = 0, hi = 0; const st = Math.max(1, Math.floor((b - a) / 80)); for (let j = a; j < b; j += st) { const v = x[j]; if (v < lo) lo = v; if (v > hi) hi = v; }
-    const p = size(hi), q = size(lo); if (!thin || p - q > 0.4) g.fillRect(i, mid - p, col, Math.max(1, p - q));
+    const u = gain(i), p = size(hi * u), q = size(lo * u); if (!thin || p - q > 0.4) g.fillRect(i, mid - p, col, Math.max(1, p - q));
   }
 }
 const peakIn = (x) => { let p = 1e-9; for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > p) p = a; } return p; };

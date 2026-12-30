@@ -17,7 +17,7 @@ node bin/audioforge.js build examples -o out   # every recipe in a folder
 
 1. **Make** describes the event: what hits, scrapes, rolls or breaks, its material and size, how hard it plays, and the place it happens in.
 2. **Refine** steers by ear. Press Darker or Punchier, repair problems, or pick your favourite of eight versions. It remembers what you tend to choose.
-3. **Layers** works like recording software. Every layer is a clip on a time ruler: drag it, trim its ends, set its fades. Below are knobs and graphs for the selected layer (envelope, EQ, effects), curves for settings that change over time, and a mixer. Hand edits stay when you change something under Make.
+3. **Layers** works like recording software. Every layer is a clip on a time ruler. Drag it to move it. Pull an edge in to cut it, and back out to get the rest back. The spots in its corners are fades. Edges and fades never change pitch, level or character: to make the sound itself longer or shorter, use Hold and Decay. Below are knobs and graphs for the selected layer (envelope, EQ, effects), curves for settings that change over time, and a mixer. Hand edits stay when you change something under Make.
 4. **Export** writes WAV files: random takes, separate layers, or the same event in wood, metal, stone and more.
 
 On a phone, tap a clip to select it, then drag it. Pinch to zoom, and pull the bar above the knobs to make room.
@@ -25,7 +25,7 @@ On a phone, tap a clip to select it, then drag it. Pinch to zoom, and pull the b
 | Key | In Layers |
 | --- | --- |
 | Space, Home, R | Play or stop, back to the start, play again and again |
-| 1, 2, 3 | Tool: move and trim, envelope on the clip, draw curves |
+| 1, 2, 3 | Tool: move and cut, envelope on the clip, draw curves |
 | Up, Down | Choose another layer |
 | Left, Right | Move the clip by a grid step, with Shift by ten |
 | M, S, L, H | Mute, solo, lock, hear it alone |

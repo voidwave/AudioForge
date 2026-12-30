@@ -1,6 +1,6 @@
 // Looks for things that usually sound wrong, explains them, and offers a repaired recipe for each.
 import { fillRecipe, createEffect } from './recipe.js';
-import { render } from './render.js';
+import { render, envLength, hitsOf, pieceOf } from './render.js';
 import { analyze } from './analyze.js';
 import { clamp, peakOf } from './dsp.js';
 
@@ -29,7 +29,12 @@ export function findProblems(recipe, sound = null) {
     const hitsHide = R.layers.some((l) => !l.mute && l.start < 0.005 && ['noise', 'modal', 'granular', 'retro'].includes(l.method)); let jump = 0; for (let i = 0; i < 4 && i < n; i++) jump = Math.max(jump, Math.abs(s.left[i]), Math.abs(s.right[i]));
     if (jump > pk * 0.35 && !hitsHide) add('click-start', 'Click at the start', 'It jumps to a high level at once, with no hit there to explain it.', 'Add a short fade in', (r) => { let done = false; for (const l of r.layers) if (!freeze(l) && l.env.attack < 0.003 && l.start < 0.005) { l.env.attack = 0.003; done = true; } return done; });
     let tail = 0; for (let i = Math.max(0, n - Math.round(sr * 0.02)); i < n - Math.round(sr * 0.006); i++) tail = Math.max(tail, Math.abs(s.left[i]), Math.abs(s.right[i]));
-    if (tail > pk * 0.06) add('cut-off', 'Cut off at the end', 'It is still loud when the file ends.', 'Let it ring out', (r) => { if (r.master.duration > 0) r.master.duration = 0; else for (const l of r.layers) if (!freeze(l)) { l.env.decay = clamp(l.env.decay * 2, 0.05, 30); l.env.curve = Math.max(l.env.curve, 5); } });
+    const endOf = (l) => { const [p, q] = pieceOf(l.trim, Math.max(...hitsOf(l, R.seed).map((h) => h.at)) + envLength(l.env)); return l.start + q - p; }, last = Math.max(...R.layers.filter((l) => !l.mute).map(endOf));
+    const cut = (l) => !l.mute && (l.reverse ? l.trim.from : l.trim.to) > 0 && endOf(l) > last - 0.05, byHand = !(R.master.duration > 0) && R.layers.some(cut); // a clip was cut short there on purpose, so it only needs a softer end
+    if (tail > pk * 0.06) add('cut-off', 'Cut off at the end', 'It is still loud when the file ends.', byHand ? 'Fade out the end' : 'Let it ring out', (r) => {
+      let done = false; if (r.master.duration > 0) { r.master.duration = 0; return true; }
+      for (const l of r.layers) { if (freeze(l) || (byHand && !cut(l))) continue; done = true; if (byHand) l.trim.fadeOut = Math.max(l.trim.fadeOut, 0.2); else { l.env.decay = clamp(l.env.decay * 2, 0.05, 30); l.env.curve = Math.max(l.env.curve, 5); } } return done;
+    });
     const lead = Math.min(...R.layers.filter((l) => !l.mute).map((l) => l.start)); let head = 0; while (head < n && Math.max(Math.abs(s.left[head]), Math.abs(s.right[head])) < pk * 0.003) head++;
     if (head / sr > 0.03) add('late', 'Starts late', `${Math.round(head / sr * 1000)} ms of silence first, which feels like lag in a game.`, 'Start right away', lead > 0.02 ? (r) => { if (r.layers.some((l) => l.locked)) return false; for (const l of r.layers) l.start = +Math.max(0, l.start - lead).toFixed(4); for (const p of r.parts) p.start = +Math.max(0, p.start - lead).toFixed(4); } : null);
     if (a.duration > 1.2 && a.fadesBelow40dB < a.duration * 0.55 && R.space.place === 'none') add('long-tail', 'Long silent tail', `It is nearly silent after ${a.fadesBelow40dB}s but lasts ${a.duration}s, which holds up a voice in your game.`, 'Trim it', (r) => { r.master.duration = +(a.fadesBelow40dB * 1.15 + 0.05).toFixed(3); });
@@ -38,6 +43,7 @@ export function findProblems(recipe, sound = null) {
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) { const x = live[i], y = live[j], near = (p, q) => Math.abs(Math.log2(Math.max(p, 20) / Math.max(q, 20))); if (x.dominantHz > 150 && near(x.dominantHz, y.dominantHz) < 0.12 && near(x.brightnessHz, y.brightnessHz) < 0.25 && Math.abs(x.relativeLoudness - y.relativeLoudness) < 4 && Math.abs(x.start - y.start) < 0.03 && layerOf(R, x.id).method === layerOf(R, y.id).method) add(`mask-${x.id}-${y.id}`, 'Two layers do the same job', `"${layerOf(R, x.id).name}" and "${layerOf(R, y.id).name}" cover the same pitch, so they blur together.`, 'Move one up', (r) => { const l = [layerOf(r, y.id), layerOf(r, x.id)].find((l) => !freeze(l)); if (!l) return false; l.pitch = clamp(l.pitch + 7, -48, 48); }); }
   const active = R.layers.filter((l) => !l.mute), still = R.perform.natural < 0.05 && !active.some((l) => l.mods.length || l.repeat.jitter > 0 || ['noise', 'granular', 'retro'].includes(l.method));
   if (still && a.noisiness < 0.02 && a.duration > 0.15) add('too-clean', 'Too clean', 'Nothing in it is uneven, which is what makes a sound feel computer made.', 'Add natural drift', (r) => { r.perform.natural = 0.45; });
+  if (s.cutDb > 1.5) add('below-level', 'Quieter than it could be', `Its loudest part was cut away, so it is ${s.cutDb.toFixed(1)} dB below its final level.`, 'Bring it back up', (r) => { r.master.afterCuts = true; });
   if (pk >= 0.9999) add('clipping', 'Clipping', 'Peaks go past full scale and will distort.', 'Set a safe level', (r) => { r.master.normalize = 'peak'; r.master.target = -1; });
   if (a.stereoCorrelation < -0.2) add('phase', 'Vanishes in mono', 'Left and right partly cancel out on a single speaker.', 'Narrow it', (r) => { let done = false; for (const l of r.layers) if (!freeze(l) && l.params.width > 0) { l.params.width = +(l.params.width * 0.4).toFixed(2); done = true; } return done; });
   if (loop && a.notes.some((x) => x.includes('loop point'))) add('loop-click', 'Loop clicks', 'The end does not meet the start.', 'Blend it longer', (r) => { r.master.crossfade = Math.min(r.master.duration * 0.5, Math.max(0.3, r.master.crossfade * 2)); });

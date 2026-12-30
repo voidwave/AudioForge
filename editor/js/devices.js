@@ -23,7 +23,7 @@ function removeLayer(id) {
   const order = listed().order, at = order.indexOf(id), next = order[at + 1] ?? order[at - 1] ?? '*'; act(() => { R.layers.splice(i, 1); sel = next; }); say('Layer deleted. Undo brings it back.');
 }
 function moveLayer(id, by) { const g = listed().groups.find((x) => x.layers.some((l) => l.id === id)), to = g.layers[g.layers.findIndex((l) => l.id === id) + by]; if (to) edit('', () => { const a = R.layers.findIndex((l) => l.id === id), [l] = R.layers.splice(a, 1); R.layers.splice(R.layers.findIndex((x) => x.id === to.id) + (by > 0 ? 1 : 0), 0, l); }); }
-function changeMethod(id, m) { const l = layer(id); if (barred(l.locked) || l.method === m) return; act(() => { const n = AF.createLayer(m, id), f = l.params.freq; l.method = m; l.params = n.params; l.env = n.env; l.mods = []; delete l.part; if (typeof f === 'number' && 'freq' in n.params) l.params.freq = clamp(f, METHODS[m].params.freq.min, METHODS[m].params.freq.max); }); }
+function changeMethod(id, m) { const l = layer(id); if (barred(l.locked) || l.method === m) return; act(() => { const n = AF.createLayer(m, id), f = l.params.freq; l.method = m; l.params = n.params; l.env = n.env; l.mods = []; for (const k of Object.keys(l.trim)) l.trim[k] = 0; delete l.part; if (typeof f === 'number' && 'freq' in n.params) l.params.freq = clamp(f, METHODS[m].params.freq.min, METHODS[m].params.freq.max); }); }
 const methodMenu = (anchor, id) => menu(anchor, 'How it is made', ['How it is made', ...Object.entries(METHODS).map(([k, m]) => [m.label, () => changeMethod(id, k), { on: layer(id).method === k, sub: m.help }])]);
 /** Adds a bare layer, or a building block that makes several. New ones start at the playhead. */
 function addMenu(anchor) {
@@ -38,6 +38,7 @@ function layerMenu(anchor, id) {
   if (p) { menu(anchor, partTitle(p), [partTitle(p), ['Hear alone', () => hear(only((x) => x.part === p.id && !x.mute))], ['Reset to its controls', () => act(() => { R = AF.resetPart(R, p.id); }), { title: 'Drops changes made to its layers by hand' }], ['Remove part', () => removePart(p.id)]]); return; }
   const g = listed().groups.find((x) => x.layers.some((y) => y.id === id)).layers, i = g.findIndex((x) => x.id === id);
   menu(anchor, nameOf(l), [nameOf(l), ['Hear alone', () => hear(only((x) => x.id === id))], ['Rename', () => renameLayer(anchor, id)], ['Change how it is made', () => methodMenu(anchor, id), { off: l.locked }], ['Randomise', () => randomise(id), { off: l.locked }], ['Duplicate', () => duplicate(id)], ['Copy', () => copyLayer(id)], ['Paste', pasteLayer, { off: !copied, title: 'Also works in another sound' }],
+    ['Bring back what was cut', () => { if (!barred(l.locked)) act(() => clearCut(layer(id))); }, { off: l.locked || !isCut(l), title: 'Removes the cuts and fades of its clip' }],
     ['Play it backwards', () => { if (!barred(l.locked)) act(() => { layer(id).reverse = !l.reverse; }); }, { on: !!l.reverse, off: l.locked }], ['Move up', () => moveLayer(id, -1), { off: i === 0 }], ['Move down', () => moveLayer(id, 1), { off: i === g.length - 1 }], phone.matches && ['Clips stick to the grid', () => { prefs.snap = !prefs.snap; keepPrefs(); }, { on: prefs.snap }], ['Delete', () => removeLayer(id), { off: l.locked }]]);
 }
 
@@ -60,7 +61,7 @@ const envFields = (id) => Object.entries(AF.ENV).filter(([k]) => layer(id).env.s
 function envCard(id) { const graph = envGraph(layer(id), colourOf(id), () => layer(id)?.locked), fs = envFields(id); return phone.matches ? h('div', { className: 'flat fill' }, graph, knobs(fs, Math.min(5, fs.length))) : card('Envelope', { cls: 'grow' }, graph, h('div', { className: 'nums sc' }, ...fs.map(number))); }
 function repeatCard(id) {
   const at = () => layer(id)?.repeat, fs = simpleFields(AF.REPEAT, at, `${id}.rep`, { locked: () => layer(id)?.locked });
-  return card('Repeat', { more: () => [['One hit only', () => { if (!barred(layer(id).locked)) act(() => { at().count = 1; }); }]] }, ...beside(repeatGraph(at), fs));
+  return card('Repeat', { more: () => [['One hit only', () => { if (!barred(layer(id).locked)) act(() => { at().count = 1; }); }]] }, ...beside(repeatGraph(() => layer(id)), fs));
 }
 function wobbleCard(id, j) {
   const at = () => layer(id)?.mods[j], lock = { locked: () => layer(id)?.locked }, P = METHODS[layer(id).method].params, can = ['level', ...Object.keys(P).filter((k) => P[k].auto && (AF.isVisible(P[k], layer(id).params) || k === at().param))];
@@ -91,13 +92,23 @@ function addButton(id) {
   return h('button', { className: 'add', onclick: (e) => menu(e.currentTarget, 'Add', [...(l ? ['Movement', ['Repeat', free(() => { layer(id).repeat.count = 3; }, 'Repeat'), { off: l.repeat.count > 1, sub: 'Plays the layer several times, like a rattle or a burst.' }], ['Wobble', free(() => { layer(id).mods.push({ param: 'freq' in l.params ? 'freq' : 'level', wave: 'sine', rate: 6, depth: 0.1 }); }, 'Wobble'), { sub: 'Swings a setting up and down, for vibrato and flutter.' }]] : []),
     'Effects', ...Object.entries(EFFECTS).map(([k, x]) => [x.label, free(() => { effectsOf(id).push(AF.createEffect(k)); const [i, n] = effectGroups(id).pop(); if (k === 'eq') eqPicks.set(`${id}.eq${i}`, n - 1); }, x.label), { sub: x.help }])]) }, icon('plus', 18), h('span', { textContent: 'Add effect' }));
 }
-const placeFields = (id) => { const lock = { locked: () => layer(id)?.locked }; return [levelField(id), ...['pan', 'start', 'pitch', 'link'].map((k) => field(AF.LAYER[k], () => layer(id), k, `${id}.${k}`, { ...lock, short: k === 'pitch' ? 'Transpose' : undefined })), field({ type: 'bool', label: 'Backwards', def: false, help: 'Plays the layer in reverse.' }, () => layer(id), 'reverse', `${id}.reverse`, { ...lock, put: (v) => { if (v) layer(id).reverse = true; else delete layer(id).reverse; } })]; };
-const placeCard = (id) => { const fs = placeFields(id); return phone.matches ? h('div', { className: 'flat' }, knobs(fs)) : card('Level and place', {}, knobs(fs, 3)); };
+/** How long the clip is, in the recipe's own seconds. Less cuts off its end, and it can't be longer than its sound. */
+const lengthField = (id, lock) => { const now2 = () => { const c = clipOf(id); return +((c.to - c.from) / stretch()).toFixed(4); }, most = () => { const c = clipOf(id); return Math.max(0.0021, +((c.to + c.right - c.from) / stretch()).toFixed(4)); }, d = { type: 'num', label: 'Length', unit: 's', min: 0.002, get max() { return most(); }, get def() { return most(); }, log: true, help: 'How much of the sound is heard. Less cuts off its end. To make the sound itself longer, use Hold and Decay.' };
+  return field(d, () => layer(id), 'length', `${id}.length`, { ...lock, get: () => (layer(id) ? now2() : 0), put: (v) => { const l = layer(id), c = clipOf(id); setEdge(l, clone(l), c, 'right', c.from + v * stretch()); } }); };
+const fadeField = (id, k, lock) => field(AF.TRIM[k], () => layer(id)?.trim, k, `${id}.${k}`, { ...lock, put: (v) => setFade(layer(id), clipOf(id), k, v * stretch()) });
+function placeFields(id) {
+  const lock = { locked: () => layer(id)?.locked }, own = (k) => field(AF.LAYER[k], () => layer(id), k, `${id}.${k}`, { ...lock, short: k === 'pitch' ? 'Transpose' : undefined });
+  const level = levelField(id), back = field({ type: 'bool', label: 'Backwards', def: false, help: 'Plays the layer in reverse.' }, () => layer(id), 'reverse', `${id}.reverse`, { ...lock, put: (v) => { if (v) layer(id).reverse = true; else delete layer(id).reverse; } }), clip = [own('start'), lengthField(id, lock), fadeField(id, 'fadeIn', lock), fadeField(id, 'fadeOut', lock)];
+  return phone.matches ? [level, own('pan'), own('pitch'), own('link'), ...clip, back] : [level, own('pan'), own('pitch'), own('link'), back, ...clip];
+}
+const placeCard = (id) => { const fs = placeFields(id); return phone.matches ? h('div', { className: 'flat' }, knobs(fs)) : card('Level and place', {}, knobs(fs, 5)); };
 
+/** Whether a clip is cut or faded, so that the sound may be quieter than its final level. */
+const cutsCount = () => AF.isVisible(AF.MASTER.afterCuts, R.master) && (R.master.afterCuts || R.layers.some((l) => !l.mute && isCut(l)));
 function masterCards() {
-  const m = () => R.master, loop = R.master.loop, level = [field(AF.MASTER.normalize, m, 'normalize', 'master.normalize'), field(AF.MASTER.target, m, 'target', 'master.target')], P = simpleFields(AF.PERFORM, () => R.perform, 'perform'), V = simpleFields(AF.VARIATION, () => R.variation, 'vary'), S = simpleFields(AF.SPACE, () => R.space, 'space');
+  const m = () => R.master, loop = R.master.loop, level = [field(AF.MASTER.normalize, m, 'normalize', 'master.normalize'), field(AF.MASTER.target, m, 'target', 'master.target'), ...(cutsCount() ? [field(AF.MASTER.afterCuts, m, 'afterCuts', 'master.afterCuts')] : [])], P = simpleFields(AF.PERFORM, () => R.perform, 'perform'), V = simpleFields(AF.VARIATION, () => R.variation, 'vary'), S = simpleFields(AF.SPACE, () => R.space, 'space');
   const loopOn = field({ ...AF.MASTER.loop, label: 'Seamless loop' }, m, 'loop', 'master.loop', { put: setLoop }), len = field({ ...AF.MASTER.duration, ...(loop ? { min: 0.5, max: 30, log: true, def: 4 } : {}), label: 'Length', zero: 'automatic' }, m, 'duration', 'master.duration', { put: (v) => setParts(null, { duration: v }), short: 'Length' }), fade = field(AF.MASTER.crossfade, m, 'crossfade', 'master.crossfade', { put: (v) => setParts(null, { crossfade: v }) });
-  return { play: () => card('Force and size', {}, knobs(P, P.length)), space: () => card('Place', { main: [S[0]] }, S.length > 1 ? knobs(S.slice(1), S.length - 1) : null, h('p', { className: 'hint', textContent: AF.SPACE.place.help })), level: () => card('Final level', { main: [level[0]] }, knobs([level[1]], 1)), loop: () => card(loop ? 'Loop' : 'Length', {}, knobs([loopOn, len, ...(loop ? [fade] : [])], loop ? 3 : 2)), vary: () => card('Random takes', {}, knobs(V, V.length)) };
+  return { play: () => card('Force and size', {}, knobs(P, P.length)), space: () => card('Place', { main: [S[0]] }, S.length > 1 ? knobs(S.slice(1), S.length - 1) : null, h('p', { className: 'hint', textContent: AF.SPACE.place.help })), level: () => card('Final level', { main: [level[0]] }, knobs(level.slice(1), level.length - 1)), loop: () => card(loop ? 'Loop' : 'Length', {}, knobs([loopOn, len, ...(loop ? [fade] : [])], loop ? 3 : 2)), vary: () => card('Random takes', {}, knobs(V, V.length)) };
 }
 function setLoop(on) { setParts(null, on ? { loop: true, duration: R.master.duration || 4, crossfade: Math.min(R.master.crossfade || 0.3, 1) } : { loop: false, duration: 0 }); if (!on) stop(); view.auto = true; }
 function partCards(id) {
@@ -121,7 +132,7 @@ function showCurve(f) { curvePick = f.id; if (phone.matches) pocket = 'curves'; 
 function curveBoard(id, f) {
   const colour = colourOf(id), L = 58, low = 24; let T = 0; const el = screenBox((g, w, H) => {
     if (!held || !T) T = Math.max(f.span(), f.get().points[f.get().points.length - 1][0], 0.02) * 1.02; const W = w - L - 10, k = W / T, s = stems[id], st = tickStep(T / W, 64);
-    if (s && layer(id)) { const c = clipOf(id), sc = stretch(); trace(g, s, sound.sampleRate, { from: L, to: Math.min(w - 10, L + Math.floor(c.one / sc * k)), at: (x) => (starts[id] ?? 0) + (x - L) / k * sc, mid: (H - low) / 2, tall: (H - low) / 2 - 6, peak: peakOfStem[id], colour: '#262c31', bend: 0.75 }); }
+    if (s && layer(id)) { const c = clipOf(id), sc = stretch(); if (!(c.back && f.inside)) trace(g, uncut[id] ?? s, sound.sampleRate, { from: L, to: Math.min(w - 10, L + Math.floor((f.inside ? c.one : c.whole) / sc * k)), at: (x) => (uncut[id] ? 0 : starts[id] ?? 0) + (x - L) / k * sc, mid: (H - low) / 2, tall: (H - low) / 2 - 6, peak: peakOfStem[id], colour: '#262c31', bend: 0.75 }); }
     g.font = `13px ${FONT}`; g.fillStyle = C.soft; g.textAlign = 'right'; for (const [y, t] of el.levels()) { g.fillText(t, L - 8, y + 4); g.globalAlpha = 0.16; g.fillRect(L, Math.round(y), W, 1); g.globalAlpha = 1; }
     g.textAlign = 'left'; for (let i = 0; i * st <= T; i++) { const x = L + i * st * k; if (x < w - 40) g.fillText(tickText(i * st, T) + (i ? '' : T < 1 ? ' ms' : ' s'), x + 4, H - 6); g.globalAlpha = 0.3; g.fillRect(Math.round(x), H - low, 1, low); g.globalAlpha = 1; } el.paint(g, w, H);
   }, `${curveName(f)} over time`, 'board');
@@ -149,7 +160,7 @@ function plan() {
   if (t === 'mixer') return [...listed().order, '*'].map((x) => [`${x}:${layer(x) && nameOf(layer(x))}:${colourOf(x)}`, () => strip(x)]);
   if (p) return [[`part:${p.kind}:${R.layers.filter((x) => x.part === p.id).map((x) => nameOf(x)).join()}:${visibleKeys(p)}`, () => partCards(p.id)]];
   if (t === 'curves') { const f = pickedCurve(id); return [[`${f?.id}:${penOn}:${movable(id).map((x) => x.id + isCurve(x.get())).join()}`, () => curveCards(id)]]; }
-  if (!l) { const M = masterCards(), s = `${R.master.loop}:${R.space.place === 'none'}`, all = { play: ['play', M.play], space: [`space${s}`, M.space], level: ['level', M.level], loop: [`loop${s}`, M.loop], vary: ['vary', M.vary] }; return small ? { out: [all.play, all.level, all.loop, all.vary], fx, place: [all.space] }[t] : [all.play, all.space, ...fx, all.level, all.loop, all.vary]; }
+  if (!l) { const M = masterCards(), s = `${R.master.loop}:${R.space.place === 'none'}`, all = { play: ['play', M.play], space: [`space${s}`, M.space], level: [`level:${cutsCount()}`, M.level], loop: [`loop${s}`, M.loop], vary: ['vary', M.vary] }; return small ? { out: [all.play, all.level, all.loop, all.vary], fx, place: [all.space] }[t] : [all.play, all.space, ...fx, all.level, all.loop, all.vary]; }
   const seen = Object.entries(METHODS[l.method].params).filter(([, d]) => AF.isVisible(d, l.params)).map(([k]) => k).join(), S = [`sound:${l.method}:${seen}`, () => soundCard(id)], E2 = [`env:${l.env.sustain > 0}`, () => envCard(id)], N = [`rep:${l.repeat.count > 1}`, () => repeatCard(id)], W = l.mods.map((m, j) => [`mod${j}:${m.param}`, () => wobbleCard(id, j)]), O = ['place', () => placeCard(id)];
   return small ? { sound: [S], env: [E2], fx: [...W, ...fx], place: [O, N] }[t] : [S, E2, ...(l.repeat.count > 1 ? [N] : []), ...W, ...fx, O];
 }

@@ -12,9 +12,20 @@ const played = (id) => heard().layers.get(id);
 const stretch = () => (R.master.loop ? 1 : 2 ** ((clamp(R.perform.size, 0, 1) - 0.5) * 1.4));
 /** How much longer each time of a layer is when heard than when written. */
 function factors(l) { const s = stretch(), k = (clamp(R.perform.force, 0, 1) - 0.5) * 2 * clamp(l.link, 0, 2); return { start: s, attack: s * 2 ** (-0.6 * k), hold: s, decay: s * 2 ** (0.35 * k), sustainTime: s, release: s }; }
-function hitsOf(l) { const t = []; let at = 0, gap = l.repeat.interval; for (let i = 0; i < l.repeat.count && at < 60; i++) { t.push(at); at += gap; gap *= l.repeat.speedup; } return t; }
-/** Where a layer's clip lies: from and to in seconds, one hit's length, and when each hit starts. */
-function clipOf(id) { const l = played(id), hits = hitsOf(l), one = AF.envLength(l.env); return { l, hits, one, from: l.start, to: l.start + hits[hits.length - 1] + one }; }
+/** When each hit of a layer starts, in seconds. */
+const hitsOf = (l) => AF.hitsOf(l, AF.seedOf(R.seed, take)).map((x) => x.at);
+/**
+ * Where a layer's clip lies. from, to: its edges on the ruler. whole: how long the sound is without a cut, and [a, b] the piece of it
+ * that plays. left, right: how much is hidden beyond each edge. one: the length of one hit, hits: when each starts in the whole sound.
+ */
+function clipOf(id) {
+  const l = played(id), hits = hitsOf(l), one = AF.envLength(l.env), whole = Math.max(...hits) + one, [a, b] = AF.pieceOf(l.trim, whole), back = !!l.reverse;
+  return { l, hits, one, whole, a, b, back, from: l.start, to: l.start + b - a, left: back ? whole - b : a, right: back ? a : whole - b };
+}
+/** Turns a time in a layer's whole sound into its place on the ruler, and back. A reversed layer runs backwards. */
+const onRuler = (c, t) => (c.back ? c.from - c.left + c.whole - t : c.from - c.left + t), inSound = (c, t) => (c.back ? c.whole - t + c.from - c.left : t - c.from + c.left);
+/** A layer's cut and direction as a text, to tell whether a waveform was made with the same. */
+const cutOf = (l) => JSON.stringify([l.trim, !!l.reverse]), isCut = (l) => Object.values(l.trim).some((x) => x > 0);
 
 // ---------- parts and colours
 let shownAtRev = -1, shownNow = null;
@@ -34,10 +45,10 @@ const colourOf = (id) => listed().colours.get(id) ?? MASTER;
 const anySolo = () => R.layers.some((l) => l.solo), quiet = (l) => l.mute || (anySolo() && !l.solo);
 
 // ---------- settings that can change over time
-const paramField = (id, k) => { const d = METHODS[layer(id).method].params[k]; return field(d, () => layer(id)?.params, k, `${id}.p.${k}`, { locked: () => layer(id)?.locked, span: () => AF.envLength(layer(id).env), curves: true, not: id }); };
+const paramField = (id, k) => { const d = METHODS[layer(id).method].params[k]; return field(d, () => layer(id)?.params, k, `${id}.p.${k}`, { locked: () => layer(id)?.locked, span: () => AF.envLength(layer(id).env), curves: true, not: id, inside: true }); };
 const effectField = (id, i, k) => { const list = () => (id === '*' ? R.master : layer(id))?.effects, d = EFFECTS[list()[i].type].params[k]; return field(d, () => list()?.[i], k, `${id}.fx${i}.${k}`, { locked: () => layer(id)?.locked, span: () => wholeLength(id), curves: true, name: `${EFFECTS[list()[i].type].label}: ${d.label.toLowerCase()}` }); };
 /** Length of everything a layer plays, in the recipe's own seconds. */
-const wholeLength = (id) => { const l = layer(id); if (!l) return sound?.duration || 1; const t = hitsOf(l); return t[t.length - 1] + AF.envLength(l.env); };
+const wholeLength = (id) => { const l = layer(id); return l ? Math.max(...hitsOf(l)) + AF.envLength(l.env) : sound?.duration || 1; };
 /** Every setting of a layer, or of the master, that can be a curve. */
 function movable(id) {
   const l = layer(id), out = []; if (l) for (const [k, d] of Object.entries(METHODS[l.method].params)) if (d.auto && AF.isVisible(d, l.params)) out.push(paramField(id, k));
@@ -54,11 +65,13 @@ function curveMenu(anchor, id) {
 const zoomRange = () => { const w = Math.max(50, laneWidth() - LEAD), low = w / view.total; return [low, Math.max(low * 1.01, Math.min(48000, 8e6 / view.total))]; };
 /** Works out how long the tracks are and, until the person zooms, fits them to the window. */
 function measureView() {
-  const full = laneWidth(), w = full - LEAD; if (w <= 0) return; $('tl').style.setProperty('--lw', `${full}px`); const M = heard().master, D = M.duration > 0 ? M.duration : 0, last = M.loop ? D : Math.max(D, 0.02, ...R.layers.map((l) => clipOf(l.id).to));
-  const room = last * (M.loop ? 1.03 : 1.1), all = M.loop ? room : Math.max(room, (sound?.duration ?? 0) * 1.02), span = phone.matches ? room : Math.min(all, last * 2); // a wide window also shows the echo after the last clip
+  const full = laneWidth(), w = full - LEAD; if (w <= 0) return; $('tl').style.setProperty('--lw', `${full}px`); const M = heard().master, D = M.duration > 0 ? M.duration : 0, clips = R.layers.map((l) => clipOf(l.id)), last = M.loop ? D : Math.max(D, 0.02, ...clips.map((c) => c.to));
+  const room = last * (M.loop ? 1.03 : 1.1), echo = M.loop ? room : Math.max(room, (sound?.duration ?? 0) * 1.02), span = phone.matches ? room : Math.min(echo, last * 2); // a wide window also shows the echo after the last clip
+  const uncutTo = M.loop ? 0 : Math.max(0, ...clips.map((c) => c.to + c.right)), all = Math.max(echo, uncutTo * 1.02); // what is cut off can still be scrolled to, and a cut does not change the zoom
   if (held && view.pps) view.total = Math.max(view.total, all);
   else {
-    view.total = all; view.fit = w / span; if (!view.pps || view.fresh !== null || (view.auto && (last * 1.01 * view.pps > w || span * view.pps < w * 0.6))) view.pps = view.fit;
+    view.fit = w / span; if (!view.pps || view.fresh !== null || (view.auto && (last * 1.01 * view.pps > w || Math.max(span, uncutTo) * view.pps < w * 0.6))) view.pps = view.fit;
+    view.total = soundRev === rev && !clips.some((c) => c.left > 0.0002 || c.right > 0.0002) ? all : Math.max(all, w / view.pps); // the zoom stays while something is cut, and until the new length is known
     if (sound && !stale && renders > view.fresh) view.fresh = null; // its length is known now
     const [a, b] = zoomRange(); view.pps = clamp(view.pps, a, b);
   }
@@ -105,24 +118,37 @@ function timeLines(g, w, H) { const st = gridStep(); g.fillStyle = '#2b3035'; fo
 const mixInk = (a, b, k) => { const p = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), [x, y] = [p(a), p(b)]; return `rgb(${x.map((v, i) => Math.round(v * k + y[i] * (1 - k))).join()})`; };
 const LANE = '#1b1e21';
 
+/** The hit whose envelope is shown on a clip: the first one that is heard. */
+const firstHeard = (c) => c.hits.reduce((best, t, i) => (t >= c.a - 0.001 && (c.hits[best] < c.a - 0.001 || t < c.hits[best]) ? i : best), 0);
+const INSET = 13; // the fade spots keep this far from the edges, so an edge can be held beside them
 /** The spots on a selected clip that can be dragged besides its edges: [x, y, what, setting]. */
 function clipSpots(id, H) {
-  const c = clipOf(id), e = c.l.env, len = c.to - c.from, put2 = (t) => atX(c.l.reverse ? c.to - t : c.from + t); // a reversed layer runs backwards
-  if (tool === 'env') return envPoints(e).map(([t, y], i) => [put2(t), 5 + (1 - y) * (H - 12), 'env', i]);
-  if (H < 40 || len * view.pps < 44) return []; const a = put2(e.attack), b = put2(e.sustain > 0 ? c.one - e.release : e.attack + e.hold), away = c.l.reverse ? -1 : 1, gap = Math.max(0, 14 - Math.abs(b - a));
-  return [[a, 9, 'in'], [b + gap * away, 9, 'out']];
+  const c = clipOf(id); if (tool === 'env') { const t0 = c.hits[firstHeard(c)]; return envPoints(c.l.env).map(([t, y], i) => [atX(onRuler(c, t0 + t)), 5 + (1 - y) * (H - 12), 'env', i]); }
+  const x0 = atX(c.from), x1 = atX(c.to); if (H < 40 || x1 - x0 < 44) return []; const { fadeIn, fadeOut } = c.l.trim;
+  return [[clamp(atX(c.from + fadeIn), x0 + INSET, x1 - INSET), 9, 'in'], [clamp(atX(c.to - fadeOut), x0 + INSET, x1 - INSET), 9, 'out']];
 }
 function paintClip(g, w, H, id) {
-  timeLines(g, w, H); const c = clipOf(id), colour = colourOf(id), on = sel === id, x0 = atX(c.from), x1 = Math.max(x0 + 3, atX(c.to)), top = 3, tall = H - 6, s = stems[id], a = clamp(x0, -8, w + 8), b = clamp(x1, -8, w + 8);
+  timeLines(g, w, H); const c = clipOf(id), T = c.l.trim, len = c.to - c.from, colour = colourOf(id), on = sel === id, x0 = atX(c.from), x1 = Math.max(x0 + 3, atX(c.to)), top = 3, tall = H - 6, s = stems[id], a = clamp(x0, -8, w + 8), b = clamp(x1, -8, w + 8);
   g.beginPath(); g.roundRect(a, top, Math.max(1, b - a), tall, 4); g.fillStyle = mixInk(colour, LANE, 0.16); g.fill();
-  if (s) { // the waveform follows the clip while a new render is on its way
-    const shift = c.from - (starts[id] ?? c.from), draw = (from, to, thin) => from < to && trace(g, s, sound.sampleRate, { from, to, thin, at: (x) => timeAt(x) - shift, mid: H / 2, tall: tall / 2 - 1, peak: peakOfStem[id], colour, bend: 0.75 });
-    draw(Math.max(0, Math.floor(x0)), Math.min(w, Math.ceil(x1))); const end = Math.min(w, Math.ceil(atX(sound.duration))); g.globalAlpha = 0.3; draw(Math.max(0, Math.ceil(x1)), end, true); g.globalAlpha = 1; // what effects leave ringing after the clip
+  if (s) {
+    const draw = (x, zero, from, to, more) => { const p = Math.max(0, Math.floor(from)), q = Math.min(w, Math.ceil(to)); if (p < q) trace(g, x, sound.sampleRate, { from: p, to: q, at: (i) => timeAt(i) - zero, mid: H / 2, tall: tall / 2 - 1, peak: peakOfStem[id], colour, bend: 0.75, ...more }); };
+    const all = uncut[id] ?? s, zero = c.from - c.left - (uncut[id] ? 0 : starts[id] ?? 0), moved = c.from - (starts[id] ?? c.from); // the waveform follows the clip while a new render is on its way
+    const end = Math.max(x0 + 1, Math.floor(x1)); if (made[id] === cutOf(layer(id))) { draw(s, moved, x0, end); g.globalAlpha = 0.3; draw(s, moved, Math.ceil(x1), atX(sound.duration), { thin: true }); g.globalAlpha = 1; } // thin: what effects leave ringing after the clip
+    else draw(all, zero, x0, end, { gain: (i) => AF.fadeAt(T, timeAt(i) - c.from, len) });
+    if (on) for (const [from, to] of [[atX(c.from - c.left), x0], [x1, atX(c.to + c.right)]]) { // what is cut away, up to where an edge can be pulled
+      if (to - from < 1) continue; draw(all, zero, from, to, { colour: '#59636b', thin: true });
+      const l = Math.max(-9, from), r = Math.min(w + 9, to); if (l < r) { g.beginPath(); g.roundRect(l + 0.5, top + 0.5, r - l - 1, tall - 1, 4); g.setLineDash([3, 4]); g.strokeStyle = '#59636b'; g.lineWidth = 1; g.stroke(); g.setLineDash([]); }
+    }
   }
-  if (tool === 'env') c.hits.forEach((hit, i) => {
-    const y = (t) => 5 + (1 - AF.envAt(c.l.env, t)) * (H - 12), from = c.l.reverse ? c.to - hit - c.one : c.from + hit, l = Math.max(0, atX(from)), r = Math.min(w, atX(from + c.one)); if (l >= r) return;
-    g.beginPath(); for (let x = l; x <= r; x += 1) { const t = timeAt(x) - from; g.lineTo(x, y(c.l.reverse ? c.one - t : t)); } g.strokeStyle = on ? '#ffffff' : colour; g.globalAlpha = i ? 0.4 : 1; g.lineWidth = 1.6; g.stroke(); g.globalAlpha = 1;
-  });
+  if (T.fadeIn > 0 || T.fadeOut > 0) for (const [from, to] of [[c.from, Math.min(c.to, c.from + T.fadeIn)], [Math.max(c.from, c.to - T.fadeOut), c.to]]) {
+    if (to <= from) continue; const l = Math.max(-2, atX(from)), r = Math.min(w + 2, atX(to)), y = (x) => top + 1 + (1 - AF.fadeAt(T, clamp(timeAt(x) - c.from, 0, len), len)) * (tall - 2); if (l >= r) continue;
+    g.beginPath(); g.moveTo(l, top); for (let x = l; x < r; x += 1) g.lineTo(x, y(x)); g.lineTo(r, y(r)); g.lineTo(r, top); g.closePath(); g.fillStyle = LANE; g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1;
+    g.beginPath(); for (let x = l; x < r; x += 1) g.lineTo(x, y(x)); g.lineTo(r, y(r)); g.strokeStyle = on ? '#ffffff' : mixInk(colour, LANE, 0.75); g.lineWidth = 1.4; g.stroke();
+  }
+  if (tool === 'env') { const first = firstHeard(c); c.hits.forEach((hit, i) => {
+    const y = (t) => 5 + (1 - AF.envAt(c.l.env, t)) * (H - 12), [p, q] = [atX(onRuler(c, hit)), atX(onRuler(c, hit + c.one))], l = Math.max(0, Math.min(p, q)), r = Math.min(w, Math.max(p, q)); if (l >= r) return;
+    g.beginPath(); for (let x = l; x <= r; x += 1) g.lineTo(x, y(inSound(c, timeAt(x)) - hit)); g.strokeStyle = on ? '#ffffff' : colour; g.globalAlpha = i === first ? 1 : 0.4; g.lineWidth = 1.6; g.stroke(); g.globalAlpha = 1;
+  }); }
   if (!on) { g.beginPath(); g.roundRect(a + 0.5, top + 0.5, Math.max(1, b - a - 1), tall - 1, 4); g.strokeStyle = mixInk(colour, LANE, 0.5); g.lineWidth = 1; g.stroke(); return; }
   g.beginPath(); g.roundRect(a + 1, top + 1, Math.max(1, b - a - 2), tall - 2, 4); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke();
   if (tool === 'move') { const k = Math.min(6, (x1 - x0) / 4); g.fillStyle = '#ffffff'; g.fillRect(x0, top + 1, k, tall - 2); g.fillRect(x1 - k, top + 1, k, tall - 2); }
@@ -133,37 +159,43 @@ function paintClip(g, w, H, id) {
 /** What a press at x, y on a layer's lane takes hold of. */
 function grabAt(id, x, y, H, touch) {
   const c = clipOf(id), x0 = atX(c.from), x1 = Math.max(x0 + 3, atX(c.to)), near = touch ? 20 : 9; let best = touch ? 24 : 11, hit = null;
-  if (sel === id) for (const [sx, sy, what, i] of clipSpots(id, H)) { const q = Math.hypot(sx - x, (sy - y) * (what === 'env' ? 1 : 0.8)); if (q < best) { best = q; hit = { what, i }; } } if (hit) return hit;
+  if (sel === id) for (const [sx, sy, what, i] of clipSpots(id, H)) { if (what !== 'env' && y > H * 0.48) continue; const q = Math.hypot(sx - x, sy - y); if (q < best) { best = q; hit = { what, i }; } } if (hit) return hit; // fades in the upper half, edges below
   if (touch && x1 - x0 < 48) return x > x0 - 16 && x < x1 + 16 ? { what: 'body' } : null; // too small to aim at an edge: move it, or zoom in to trim
   const out = touch ? 18 : 5, inside = Math.min(near, (x1 - x0) / 4); if (tool === 'move' && x > x1 - inside && x < x1 + out) return { what: 'right' }; if (tool === 'move' && x > x0 - out && x < x0 + inside) return { what: 'left' };
   return x >= x0 && x <= x1 ? { what: 'body' } : null;
 }
 const CURSORS = { left: 'ew-resize', right: 'ew-resize', in: 'ew-resize', out: 'ew-resize', env: 'grab', body: 'grab' };
-/** Gives one hit a new length and keeps its character: hold and decay grow and shrink together, a sustained sound just lasts longer. */
-function setLength(l, was, len, k) {
-  const now = (n) => was.env[n] * k[n], set = (n, v) => { l.env[n] = +clamp(v / k[n], AF.ENV[n].min, AF.ENV[n].max).toFixed(4); }; let left = Math.max(0.002, len); const a = Math.min(now('attack'), left * 0.9); set('attack', a); left -= a;
-  const names2 = was.env.sustain > 0 ? ['hold', 'decay', 'release'] : ['hold', 'decay'], rest = names2.reduce((t, n) => t + now(n), 0), by = was.env.sustain > 0 ? Math.min(1, left / rest) : left / rest;
-  for (const n of names2) set(n, now(n) * by); if (was.env.sustain > 0) set('sustainTime', Math.max(0, left - rest));
+/**
+ * Moves an edge of a clip to time t. What lies beyond is cut away or comes back, and all the rest stays exactly as it was.
+ * was and c are the layer and its clip before. Returns the new time and how much is hidden beyond the edge.
+ */
+function setEdge(l, was, c, side, t) {
+  const s = stretch(), T = l.trim, cut = (k, v, none, digits = 6) => { T[k] = v <= 0.0001 || Math.abs(v - none) < 0.0002 ? 0 : +v.toFixed(digits); }, whole = c.whole / s, from = Math.min(was.trim.from, whole - 0.002), to = c.b / s;
+  if (side === 'left') {
+    const d = +((clamp(t, Math.max(0, c.from - c.left), c.to - 0.002) - c.from) / s).toFixed(4); l.start = +Math.max(0, was.start + d).toFixed(6);
+    if (c.back) cut('to', to - d, whole); else cut('from', from + d); return [c.from + d * s, c.left + d * s];
+  }
+  const d = +((clamp(t, c.from + 0.002, c.to + c.right) - c.to) / s).toFixed(4); if (c.back) cut('from', from - d, undefined, 4); else cut('to', to + d, whole, 4); return [c.to + d * s, c.right - d * s];
 }
-/** Moves the end of the fade in, or the start of the fade out, without changing the length. */
-function setFade(l, was, what, t, k, one) {
-  const now = (n) => was.env[n] * k[n], set = (n, v) => { l.env[n] = +clamp(v / k[n], AF.ENV[n].min, AF.ENV[n].max).toFixed(4); }, held2 = was.env.sustain > 0;
-  if (what === 'in') { const a = clamp(t, 0, now('attack') + now('hold') + now('decay') * 0.95), more = a - now('attack'); set('attack', a); set('hold', Math.max(0, now('hold') - more)); set('decay', now('decay') - Math.max(0, more - now('hold'))); return `Fade in ${showTime(a)}`; }
-  if (held2) { const from = now('attack') + now('hold') + now('decay'), p = clamp(t, from, one - 0.001); set('sustainTime', p - from); set('release', one - p); return `Fade out ${showTime(one - p)}`; }
-  const p = clamp(t, now('attack'), one - 0.001); set('hold', p - now('attack')); set('decay', one - p); return `Fade out ${showTime(one - p)}`;
-}
+/** Sets one fade of a clip, as long as the other leaves room. */
+function setFade(l, c, k, v) { const s = stretch(), other = c.l.trim[k === 'fadeIn' ? 'fadeOut' : 'fadeIn'], x = clamp(v, 0, Math.max(0, c.to - c.from - other)); l.trim[k] = +(x / s).toFixed(4); return x; }
+const clearCut = (l) => { l.start = +Math.max(0, l.start - clipOf(l.id).left / stretch()).toFixed(6); for (const k of Object.keys(l.trim)) l.trim[k] = 0; };
 function dragClip(e, id, { what, i }) {
-  const l0 = layer(id), was = clone(l0), k = factors(l0), c = clipOf(id), s0 = scroll, env0 = clone(c.l.env), H = e.target.clientHeight, back = c.l.reverse, tail = c.to - c.from - c.one; let ok, label = ''; markSnaps([id]);
+  const l0 = layer(id), was = clone(l0), k = factors(l0), c = clipOf(id), s0 = scroll, env0 = clone(c.l.env), H = e.target.clientHeight, { fadeIn, fadeOut } = c.l.trim; let ok, label = ''; markSnaps([id]);
   follow(e, (dx, dy, v) => {
+    if (ok === undefined && (what === 'in' || what === 'out') && Math.abs(atX(c.from + fadeIn) - atX(c.to - fadeOut)) < 8) what = dx < 0 ? 'in' : 'out'; // both fades meet here: the way it goes says which
     ok ??= !barred(l0.locked); if (!ok) return; const box = $('tl').getBoundingClientRect(), dt = (dx + scroll - s0) / view.pps;
     if (v.clientX > box.right - 16) $('tl').scrollLeft += 14; else if (v.clientX < box.left + headWidth() + 10 && scroll > 0) $('tl').scrollLeft -= 14;
     edit(`${id}.clip`, () => {
       const l = layer(id);
       if (what === 'body') { const s = clamp(snapped(c.from + dt, v, c.to + dt), 0, AF.LAYER.start.max * k.start); l.start = +(s / k.start).toFixed(4); label = `Starts at ${showTime(s)}`; }
-      if (what === 'right') { const len = Math.max(0.002, snapped(c.to + dt, v) - c.from - tail); setLength(l, was, len, k); label = `Length ${showTime(len + tail)}`; }
-      if (what === 'left') { const s = clamp(snapped(c.from + dt, v), 0, c.to - tail - 0.002); l.start = +(s / k.start).toFixed(4); setLength(l, was, c.one + c.from - s, k); label = `Starts at ${showTime(s)}, length ${showTime(c.to - s)}`; }
-      if (what === 'in' || what === 'out') { const t = snapped((back ? c.to : c.from) + (what === 'in' ? env0.attack : env0.sustain > 0 ? c.one - env0.release : env0.attack + env0.hold) * (back ? -1 : 1) + dt, v); label = setFade(l, was, what, back ? c.to - t : t - c.from, k, c.one); }
-      if (what === 'env') { const p = envPoints(env0)[i]; moveCorner(l, i, p[0] + (back ? -dt : dt), p[1] - dy / (H - 12), env0, k); label = `${AF.ENV[p[2]].label} ${showTime(played2(l, p[2], k))}${p[2] === 'decay' && l.env.sustain ? `, level ${Math.round(l.env.sustain * 100)}%` : ''}`; }
+      if (what === 'left' || what === 'right') {
+        const at = c[what === 'left' ? 'from' : 'to'], [t, hidden] = setEdge(l, was, c, what, snapped(at + dt, v)), past = what === 'right' && c.to + dt > c.to + c.right + 12 / view.pps;
+        label = past ? 'The sound ends here. Hold and Decay make it longer.' : `${what === 'left' ? 'Starts' : 'Ends'} at ${showTime(t)}, ${hidden > 0.0002 ? `${showTime(hidden)} cut off` : 'nothing cut off'}`;
+      }
+      if (what === 'in') label = `Fade in ${showTime(setFade(l, c, 'fadeIn', snapped(c.from + fadeIn + dt, v) - c.from))}`;
+      if (what === 'out') label = `Fade out ${showTime(setFade(l, c, 'fadeOut', c.to - snapped(c.to - fadeOut + dt, v)))}`;
+      if (what === 'env') { const p = envPoints(env0)[i]; moveCorner(l, i, p[0] + (c.back ? -dt : dt), p[1] - dy / (H - 12), env0, k); label = `${AF.ENV[p[2]].label} ${showTime(played2(l, p[2], k))}${p[2] === 'decay' && l.env.sustain ? `, level ${Math.round(l.env.sustain * 100)}%` : ''}`; }
     }); tip(label, v.clientX, v.clientY - 14);
   }, (moved) => { guide(null); if (moved && ok) auto(); });
 }
@@ -228,15 +260,16 @@ function partRow(g) {
   r.sync = () => r.classList.toggle('sel', sel === key2); if (g.id) r.dataset.id = key2; return r;
 }
 function trackRow(l) {
-  const id = l.id, level = levelField(id), small = phone.matches, c = lane((g, w, H) => paintClip(g, w, H, id), () => { const p = played(id); return `${renders}|${sel === id}|${tool}|${colourOf(id)}|${JSON.stringify([p.start, p.env, p.repeat, p.reverse])}`; }, { 'aria-label': `${nameOf(l)} on the timeline` });
+  const id = l.id, level = levelField(id), small = phone.matches, c = lane((g, w, H) => paintClip(g, w, H, id), () => { const p = played(id); return `${renders}|${sel === id}|${tool}|${colourOf(id)}|${JSON.stringify([p.start, p.env, p.repeat, p.reverse, p.trim])}`; }, { 'aria-label': `${nameOf(l)} on the timeline` });
   const has = curvesOf(id).length, cv = small ? null : h('button', { className: `cv${has ? ' has' : ''}`, 'aria-label': `Curves of ${nameOf(l)}`, title: has ? 'Show or hide its curves' : 'Change a setting over time', 'aria-pressed': String(!!has && !!curvesShown.get(id)), onclick: (e) => { select(id); if (curvesOf(id).length) { curvesShown.set(id, !curvesShown.get(id)); refresh(); } else curveMenu(e.currentTarget, id); } }, icon('curve', 16));
   const name = nameButton(id, nameOf(l), small ? '' : METHODS[l.method].label), r = row('track live', small ? [name] : [name, ...flags(id, 14), h('div', { className: 'lv' }, fader(level), h('div', { className: 'lvt' }, readout(level), cv)), h('div', { className: 'meter up', 'data-lvl': id }, h('i'))], c);
   r.dataset.id = id; clipEvents(c, id); rightClick(r, id); if (!small) reorder(name, id);
   r.sync = () => { const now = layer(id); if (!now) return; r.classList.toggle('sel', sel === id); r.classList.toggle('dim', quiet(now)); }; return r;
 }
 function curveRow(id, f) {
-  const c = lane((g, w, H) => { timeLines(g, w, H); el.paint(g, w, H); }, () => { const l = played(id); return `${JSON.stringify(f.get())}|${l?.start}|${f.span()}|${colourOf(id)}|${tool}|${el.picked()}`; }, { 'aria-label': `${curveName(f)} over time` }), el = { canvas: c, sync: () => { c.last = null; paintLane(c); } };
-  const from = () => played(id)?.start ?? 0; curvePad(el, f, { x: (t) => atX(from() + t * stretch()), t: (x) => (timeAt(x) - from()) / stretch(), colour: colourOf(id) });
+  const c = lane((g, w, H) => { timeLines(g, w, H); el.paint(g, w, H); }, () => { const l = played(id); return `${JSON.stringify(f.get())}|${l?.start}|${JSON.stringify([l?.trim, l?.reverse, l?.repeat, l?.env])}|${f.span()}|${colourOf(id)}|${tool}|${el.picked()}`; }, { 'aria-label': `${curveName(f)} over time` }), el = { canvas: c, sync: () => { c.last = null; paintLane(c); } };
+  // A layer's own settings move with its sound, so backwards on a reversed layer. Those of effects always run forwards.
+  const place = () => (id === '*' ? { back: false, from: 0, left: 0 } : { ...clipOf(id), ...(f.inside ? {} : { back: false }) }); curvePad(el, f, { x: (t) => atX(onRuler(place(), t * stretch())), t: (x) => inSound(place(), timeAt(x)) / stretch(), colour: colourOf(id) });
   const range = h('span', { className: 'num live rng' }); range.sync = () => { range.textContent = shown(f, ' to '); };
   const r = row('curve', [h('button', { className: 'who', textContent: `${curveName(f)} curve`, title: 'Edit it larger below', onclick: () => { select(id); showCurve(f); } }), range, h('button', { className: 'x', 'aria-label': `Remove the ${curveName(f)} curve`, title: 'Back to one value', onclick: () => { if (!barred(f.locked?.())) act(() => f.put(f.get().points[0][1])); } }, icon('close', 14))], c);
   r.dataset.of = id; return r;

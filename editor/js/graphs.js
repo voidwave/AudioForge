@@ -141,8 +141,8 @@ function eqGraph(list, from, count, id, base, locked, repaint) {
 
 // ---------- repeats and wobble
 const repeatGraph = (at) => screenBox((g, w, H) => {
-  const r = at(); if (!r) return; const t = hitsOf({ repeat: r }), T = Math.max(t[t.length - 1] * 1.12, 0.02); g.fillStyle = C.ink;
-  t.forEach((x, i) => { const v = clamp(1 + r.gainStep * i / 40, 0.06, 1), px = 8 + x / T * (w - 16); g.globalAlpha = 0.9; g.fillRect(px - 2, H - v * (H - 24), 4, v * (H - 24)); }); g.globalAlpha = 1; g.font = `13px ${FONT}`; g.fillStyle = C.soft; g.textAlign = 'right'; g.fillText(showTime(T), w - 5, 15);
+  const l = at(); if (!l) return; const hits = AF.hitsOf(l, AF.seedOf(R.seed, take)), T = Math.max(...hits.map((x) => x.at), 0.018) * 1.12; g.fillStyle = C.ink;
+  hits.forEach(({ at: x, gain }) => { const v = clamp(1 + 20 * Math.log10(gain) / 40, 0.06, 1), px = 8 + x / T * (w - 16); g.globalAlpha = 0.9; g.fillRect(px - 2, H - v * (H - 24), 4, v * (H - 24)); }); g.globalAlpha = 1; g.font = `13px ${FONT}`; g.fillStyle = C.soft; g.textAlign = 'right'; g.fillText(showTime(T), w - 5, 15);
 }, 'When each hit plays and how loud it is');
 const wobbleGraph = (at, span) => screenBox((g, w, H) => { const m = at(); if (!m) return; grid(g, w, H); const n = clamp(m.rate * Math.max(0.05, span()), 0.5, w / 5); plot(g, w, H, (x) => H / 2 - wavy(m.wave, x / w * n) * m.depth ** 0.6 * H * 0.44, { fill: 0 }); }, 'How the setting moves');
 
@@ -164,7 +164,7 @@ function curvePad(el, f, { x, t, colour, low = 0, pen = () => tool === 'draw' })
   const find = (px, py, r) => { const v = f.get(); if (!isCurve(v)) return null; let best = r, hit = null; v.points.forEach((p, i) => { const q = Math.hypot(x(p[0]) - px, Y(p[1]) - py); if (q < best) { best = q; hit = i; } }); return hit; };
   const last = () => Math.max(f.span(), f.get().points[f.get().points.length - 1][0]);
   el.paint = (g, w, H) => {
-    const v = f.get(); if (!isCurve(v)) return; const a = Math.max(0, x(0)), b = Math.min(w, x(last())); g.save(); g.beginPath(); g.rect(0, 0, w, H); g.clip();
+    const v = f.get(); if (!isCurve(v)) return; const ends = [x(0), x(last())], a = Math.max(0, Math.min(...ends)), b = Math.min(w, Math.max(...ends)); g.save(); g.beginPath(); g.rect(0, 0, w, H); g.clip();
     g.strokeStyle = colour; g.lineWidth = 2; g.beginPath(); for (let px = a; px <= b; px += 1.5) { const y = Y(AF.curveAt(v, t(px))); if (px === a) g.moveTo(px, y); else g.lineTo(px, y); } g.stroke(); v.points.forEach((p, i) => dot(g, x(p[0]), Y(p[1]), colour, i === pick)); g.restore();
   };
   el.picked = () => pick; el.levels = () => { const [a, b] = room(); return [0, 0.5, 1].map((q) => { const v = fromU(d, a + (b - a) * q); return [Y(v), show(d, +v.toPrecision(2))]; }); };

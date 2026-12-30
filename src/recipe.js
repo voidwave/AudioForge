@@ -1,4 +1,4 @@
-import { METHODS, EFFECTS, ENV, REPEAT, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES } from './schema.js';
+import { METHODS, EFFECTS, ENV, REPEAT, TRIM, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES } from './schema.js';
 import { isCurve, clamp, makeRng } from './dsp.js';
 
 export const FORMAT = 'audioforge/1';
@@ -23,6 +23,7 @@ export function fillRecipe(r) {
     params: { ...defaults(METHODS[l.method].params), ...l.params },
     env: { ...envDefaults(l.method), ...l.env },
     repeat: { ...defaults(REPEAT), ...l.repeat },
+    trim: { ...defaults(TRIM), ...l.trim },
     mods: (l.mods || []).map((m) => ({ ...defaults(MOD), ...m })),
     effects: (l.effects || []).map((e) => ({ ...createEffect(e.type), ...e })),
   }));
@@ -46,8 +47,9 @@ export function compactRecipe(r) {
     const params = Object.fromEntries(Object.entries(l.params || {}).filter(([k, v]) => keep.includes(k) || !same(v, pd[k])));
     out.params = params; out.env = strip(l.env, envDefaults(l.method));
     if (l.repeat) out.repeat = strip(l.repeat, defaults(REPEAT));
+    if (l.trim) out.trim = strip(l.trim, defaults(TRIM));
     out.effects = (l.effects || []).map((e) => ({ type: e.type, ...strip(Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'type')), defaults(EFFECTS[e.type].params)) }));
-    for (const k of ['env', 'repeat', 'effects', 'mods']) if (out[k] && Object.keys(out[k]).length === 0) delete out[k];
+    for (const k of ['env', 'repeat', 'trim', 'effects', 'mods']) if (out[k] && Object.keys(out[k]).length === 0) delete out[k];
     for (const k of ['mute', 'solo', 'locked', 'reverse']) if (!out[k]) delete out[k];
     return out;
   });
@@ -126,7 +128,7 @@ export function validateRecipe(r) {
   if (!Array.isArray(r.layers)) { err('layers', 'must be a list.'); return { errors, warnings }; }
   if (!r.layers.length) warn('layers', 'no layers, the sound is silent.');
   if (r.layers.length > 64) err('layers', 'more than 64 layers.');
-  const ids = new Set(), own = ['id', 'name', 'method', 'params', 'env', 'repeat', 'mods', 'effects', 'mute', 'solo', 'locked', 'reverse', 'notes', 'part'];
+  const ids = new Set(), own = ['id', 'name', 'method', 'params', 'env', 'repeat', 'trim', 'mods', 'effects', 'mute', 'solo', 'locked', 'reverse', 'notes', 'part'];
   r.layers.forEach((l, i) => {
     const p = `layers[${i}]${l?.id ? ` "${l.id}"` : ''}`;
     if (!isObj(l)) return err(p, 'must be an object.');
@@ -135,7 +137,7 @@ export function validateRecipe(r) {
     for (const k of ['mute', 'solo', 'locked', 'reverse']) if (l[k] !== undefined && typeof l[k] !== 'boolean') err(`${p}.${k}`, 'must be true or false.');
     group(p, LAYER, Object.fromEntries(Object.entries(l).filter(([k]) => !own.includes(k))));
     const M = METHODS[l.method].params;
-    group(`${p}.params`, M, l.params); group(`${p}.env`, ENV, l.env); group(`${p}.repeat`, REPEAT, l.repeat); fxs(`${p}.effects`, l.effects);
+    group(`${p}.params`, M, l.params); group(`${p}.env`, ENV, l.env); group(`${p}.repeat`, REPEAT, l.repeat); group(`${p}.trim`, TRIM, l.trim); if (l.trim?.to > 0 && l.trim.to <= (l.trim.from ?? 0)) warn(`${p}.trim`, 'cuts everything away, "to" must be later than "from".'); fxs(`${p}.effects`, l.effects);
     if (l.mods !== undefined && !Array.isArray(l.mods)) err(`${p}.mods`, 'must be a list.');
     else (l.mods || []).forEach((m, j) => {
       const q = `${p}.mods[${j}]`, can = ['level', ...Object.keys(M).filter((k) => M[k].auto)]; if (!isObj(m)) return err(q, 'must be an object.');

@@ -30,7 +30,7 @@ Guide for an AI. You describe a sound as a JSON recipe, render it, read the meas
 - Change blocks with `af set`, not by editing `parts` in the file: `set` rebuilds the layers and keeps hand edits. `af set <file> --part "rattle material=metal"` adds a block and `--remove rattle` takes one out.
 - Read the file again before editing, because the person may have saved changes from the editor. Edit it, don't rewrite it from memory.
 - Give each layer one job and a clear `name`. Keep each `id` stable, because it also seeds that layer's randomness.
-- Look settings up, don't guess names. `af methods` lists methods and effects, `af methods <name>` every setting of one. Also: `env`, `repeat`, `layer`, `mods`, `variation`, `master`, `perform`, `space`.
+- Look settings up, don't guess names. `af methods` lists methods and effects, `af methods <name>` every setting of one. Also: `env`, `repeat`, `trim`, `layer`, `mods`, `variation`, `master`, `perform`, `space`.
 
 ## Recipe
 
@@ -60,11 +60,12 @@ Guide for an AI. You describe a sound as a JSON recipe, render it, read the meas
 - Anything left out uses its default.
 - **Perform** changes every layer at once. `force` makes a hit louder, brighter and longer, or gentler. `size` makes it lower and slower, or higher and quicker. 0.5 changes nothing. `natural` adds small drifts in pitch, timing and level. A layer's `link` sets how much it follows force: 0 ignores it.
 - **Space** adds a real place: early echoes from its shape, a matching tail, air dulling with `distance` in metres, and `wall` for sounds heard through one. Prefer it to a `reverb` effect.
-- **Curves** replace a number with `points` of `[seconds, value]`, counted from the start of the layer. `curve` is `exp` (best for Hz), `linear`, `smooth` or `hold`. Only settings marked `[curve]` accept one.
+- **Curves** replace a number with `points` of `[seconds, value]`, counted from the start of the layer before any cut. `curve` is `exp` (best for Hz), `linear`, `smooth` or `hold`. Only settings marked `[curve]` accept one.
 - **Envelope** sets the length: attack + hold + decay. With `sustain` above 0, `sustainTime` and `release` follow. Methods that ring by themselves (`modal`, `physical`, `additive`) need enough `hold` to be heard fully.
+- **Trim** plays only a piece of a layer, like the edges and fades of a clip: `"trim": { "from": 0.1, "to": 0.8, "fadeOut": 0.05 }`, in seconds of the uncut sound with all its repeats. Pitch, level and hits stay exactly the same. When you raise `from`, raise `start` by as much to keep the rest in place. To change how long each hit rings, use the envelope instead.
 - **Mods** wobble one setting. `"param": "level"` wobbles the loudness, for gusts and flicker.
-- **Levels:** every layer is brought to the same peak before its effects, so `gain` is directly its peak in dB. The master then sets the final level.
-- **Order:** method, envelope, repeat, reverse, layer effects, gain and pan, then space, then master effects.
+- **Levels:** every layer is brought to the same peak before its effects, so `gain` is directly its peak in dB. The master then sets the final level. It is worked out before cuts, so a cut never makes the rest louder. If cuts took away the loudest part, `master.afterCuts: true` brings the level back up. A solo is as loud as the layer is in the mix.
+- **Order:** method, envelope, repeat, cut, reverse, fades, layer effects, gain and pan, then space, then master effects.
 - Also per layer: `mute`, `solo`, `reverse`. Any effect: `bypass`. For your own comments: `notes`.
 - A `granular` layer can use another layer as material: `"source": "layer", "sourceLayer": "<id>"`. Mute the source to hear only the grains.
 - **Loops:** set `master.duration`, `master.loop: true` and `master.crossfade`. Blocks adapt by themselves. Give layers you write `attack: 0` and a `hold` longer than duration + crossfade.

@@ -232,6 +232,14 @@ export const REPEAT = {
   jitter: num('Humanise', '', 0, 1, 0, 'Random timing, pitch and level.'),
 };
 
+// Which piece of a layer is played, like the edges and fades of a clip in recording software. Pitch, level and hits stay as they are.
+export const TRIM = {
+  from: num('Cut from the start', 's', 0, 60, 0, 'Leaves out this much of the beginning. What is left begins at the layer\'s start.', L),
+  to: num('Cut at', 's', 0, 60, 0, 'Stops the layer at this time of its uncut sound. 0 plays it to the end.', L),
+  fadeIn: num('Fade in', 's', 0, 30, 0, 'Fades in from the start of the clip.', L),
+  fadeOut: num('Fade out', 's', 0, 30, 0, 'Fades out toward the end of the clip.', L),
+};
+
 export const LAYER = {
   gain: num('Level', 'dB', -60, 12, 0, 'Peak level before effects. All methods start at the same peak.'),
   pan: num('Pan', '', -1, 1, 0, 'Left to right.'),
@@ -256,6 +264,7 @@ export const VARIATION = {
 export const MASTER = {
   normalize: pick('Final level', ['peak', 'loudness', 'none'], 'peak', 'Peak sets the highest sample. Loudness matches how loud sounds feel, so a set of sounds sits together.'),
   target: num('Target', 'dB', -60, 0, -1, 'dBFS for peak, LUFS for loudness.'),
+  afterCuts: { type: 'bool', label: 'Full level after cuts', def: false, help: 'Off: cuts and fades of clips only cut, and everything else stays as loud as it was. On: the sound is brought back up to its final level after them.', when: { normalize: ['peak', 'loudness'] } },
   duration: num('Length', 's', 0, 60, 0, '0 finds the length automatically.'),
   loop: { type: 'bool', label: 'Seamless loop', def: false, help: 'Blends the end into the start. Needs a length above 0.' },
   crossfade: num('Loop crossfade', 's', 0.01, 5, 0.3, 'How long the blend takes.', L),

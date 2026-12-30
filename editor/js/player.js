@@ -1,13 +1,13 @@
 // ---------- sound: working it out, playing it, and the meters
 let ctx = null, out = null, voice = null, again = 0, cursor = 0; // cursor: where playing starts, in seconds
-let sound = null, stems = {}, starts = {}, lines = {}, levels = {}, peakOfStem = {}, pic = null, feel = null;
-let stale = true, busy = false, timer = 0, take = 0, wantPlay = false;
+let sound = null, stems = {}, starts = {}, uncut = {}, made = {}, lines = {}, levels = {}, peakOfStem = {}, pic = null, feel = null;
+let stale = true, busy = false, timer = 0, take = 0, wantPlay = false, soundRev = -1; // soundRev: the change the sound was made after
 
 function update() { stale = true; if (busy || timer) return; timer = setTimeout(() => { timer = 0; compute(); }, 20); }
 async function compute() {
-  busy = true; stale = false; const full = mode !== 'layers';
+  busy = true; stale = false; const at = rev, full = mode !== 'layers', asked = Object.fromEntries(R.layers.map((l) => [l.id, cutOf(l)]));
   try {
-    const o = await live.run('render', { recipe: R, variation: take, full }); ({ sound, stems, starts, lines, levels } = o); peakOfStem = {}; renders++; for (const [k, x] of Object.entries(stems)) peakOfStem[k] = peakIn(x);
+    const o = await live.run('render', { recipe: R, variation: take, full }); ({ sound, stems, starts, uncut, lines, levels } = o); made = asked; soundRev = at; peakOfStem = {}; renders++; for (const [k, x] of Object.entries(stems)) peakOfStem[k] = peakIn(uncut[k] ?? x);
     feel = o.feel ?? null; pic = o.pic ?? null; $('lufs').textContent = o.loud > -99 ? o.loud.toFixed(1) : '–'; if (o.stats) readouts(o.stats);
     if (mode === 'layers') { if (!held) measureView(); showValues(); } else drawScreen();
   } catch (e) { say(e.message); wantPlay = false; }
@@ -35,7 +35,8 @@ function label() { const on = sounding(); if ($('play').dataset.on === String(on
 function position() { if (!voice) return cursor; let t = voice.from + Math.max(0, ctx.currentTime - (ctx.outputLatency || 0) - voice.at); const D = voice.s.duration; if (voice.s.loop) t %= D; return Math.min(t, D); }
 const auto = (force) => { chase = false; if (prefs.auto || force === true) { wantPlay = true; update(); } };
 async function hear(recipe) { wake(); try { const o = await live.run('render', { recipe, variation: 0, bare: true }); play(o.sound, 0); } catch (e) { say(e.message); } }
-const only = (test) => ({ ...R, layers: R.layers.map((l) => ({ ...l, solo: false, mute: !test(l) })) });
+/** The sound with only some of its layers heard, each as loud as it is among the others. */
+const only = (test) => ({ ...R, layers: R.layers.map((l) => (test(l) ? { ...l, solo: true, mute: false } : { ...l, solo: false })) });
 
 // ---------- the moving parts: playhead, clock and meters
 let ticking = false, meters = [], shownAt = -1; const fall = {};
