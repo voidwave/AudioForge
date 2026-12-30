@@ -27,7 +27,7 @@ It does not do speech, singing or music, does not use recordings, and does not p
 4. **Let the person listen.** `open_in_app` with `play`. Say what you made in a sentence, that you judged it from measurements, and what to listen for. You can't hear it, so their ear decides.
 5. **Deliver.** `make_family` for other materials, `export_wav` with `takes` for anything that repeats in a game.
 
-Without the AudioForge tools (on a phone, for example), write the recipe as JSON in a code block. The person can paste it into AudioForge on the Export page and press Apply.
+Without the AudioForge tools (on a phone, for example), write the recipe as JSON in a code block. The person can paste it into AudioForge on the Export page and press Apply. Blocks alone are enough there: give `parts` and leave out `layers`, and AudioForge makes them. A recipe with a new `name` opens as a new sound.
 
 ## Rules
 
