@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tools } from '../mcp/tools.js';
+import { side } from './icon.js';
 import { zip } from './zip.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url)), root = resolve(here, '..'), dist = join(root, 'dist'), pack = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')), { version, description } = pack;
@@ -42,9 +43,9 @@ async function program(target) {
 function installer(source) {
   // The uninstaller removes exactly the files that were installed, one by one, so nothing else in that folder can be lost.
   const files = walk(source).map((f) => relative(source, f).replaceAll('/', '\\')), dirs = [...new Set(files.flatMap((f) => { const p = f.split('\\').slice(0, -1); return p.map((_, i) => p.slice(0, i + 1).join('\\')); }))].sort((a, b) => b.length - a.length), esc = (s) => s.replaceAll('$', '$$');
-  const list = join(dist, 'uninstall.nsh'), out = join(dist, `AudioForge-Setup-${version}.exe`); writeFileSync(list, [...files.map((f) => `Delete "$INSTDIR\\${esc(f)}"`), ...dirs.map((d) => `RMDir "$INSTDIR\\${esc(d)}"`)].join('\r\n')); rmSync(out, { force: true });
+  const list = join(dist, 'uninstall.nsh'), picture = join(dist, 'side.bmp'), out = join(dist, `AudioForge-Setup-${version}.exe`); writeFileSync(picture, side()); writeFileSync(list, [...files.map((f) => `Delete "$INSTDIR\\${esc(f)}"`), ...dirs.map((d) => `RMDir "$INSTDIR\\${esc(d)}"`)].join('\r\n')); rmSync(out, { force: true });
   const usual = ['C:\\Program Files (x86)\\NSIS\\makensis.exe', 'C:\\Program Files\\NSIS\\makensis.exe'].find(existsSync), flag = process.platform === 'win32' ? '/' : '-';
-  execFileSync(process.env.MAKENSIS || usual || 'makensis', [`${flag}V2`, ...Object.entries({ VERSION: version, SOURCE: source, FILES: list, OUT: out }).map(([k, v]) => `${flag}D${k}=${v}`), join(here, 'installer.nsi')], { stdio: 'inherit' }); console.log(`${out}, ${mb(out)}`);
+  execFileSync(process.env.MAKENSIS || usual || 'makensis', [`${flag}V2`, ...Object.entries({ VERSION: version, SOURCE: source, FILES: list, SIDE: picture, OUT: out }).map(([k, v]) => `${flag}D${k}=${v}`), join(here, 'installer.nsi')], { stdio: 'inherit' }); console.log(`${out}, ${mb(out)}`);
 }
 const what = process.argv[2], target = join(dist, 'windows');
 if (what === 'extension') extension(); else if (what === 'windows') { await program(target); installer(target); } else if (what === 'program') await program(target); else if (what === 'installer') installer(target); else { console.error('Say what to build: extension or windows. (windows is program and then installer.)'); process.exitCode = 1; }

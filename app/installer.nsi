@@ -1,4 +1,4 @@
-; The Windows installer. app/build.js passes VERSION, SOURCE (the folder to pack), FILES (what the uninstaller removes) and OUT.
+; The Windows installer. app/build.js passes VERSION, SOURCE (the folder to pack), FILES (what the uninstaller removes), SIDE (a picture) and OUT.
 ; It installs for one user, so it never asks for an administrator, and it leaves sounds and settings alone.
 Unicode true
 !include MUI2.nsh
@@ -32,6 +32,7 @@ VIAddVersionKey "LegalCopyright" ""
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDE}"
 !define MUI_ABORTWARNING
 !define MUI_DIRECTORYPAGE_TEXT_TOP "AudioForge makes and edits sound effects for games, by hand or with Claude. Choose where the program goes. Your sounds are kept in your Documents folder."
 !define MUI_FINISHPAGE_TITLE "AudioForge is installed"

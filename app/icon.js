@@ -1,6 +1,7 @@
 // Draws the app's icon, five bars for the layers of a sound, and writes icon.png and icon.ico. Run it after changing the picture: node app/icon.js
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import { crc } from './zip.js';
 
 const BARS = [[0.26, '#f2b640'], [0.5, '#5aa8f5'], [0.72, '#ff5a4d'], [0.42, '#5fd3b2'], [0.2, '#ab9bf7']], rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), clamp = (x) => Math.min(1, Math.max(0, x));
@@ -32,4 +33,13 @@ function ico(sizes) {
   const all = sizes.map((S) => (S > 64 ? png(S) : bitmap(S))), head = Buffer.alloc(6 + 16 * sizes.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(sizes.length, 4); let at = head.length;
   sizes.forEach((S, i) => { const k = 6 + i * 16; head[k] = head[k + 1] = S & 255; head.writeUInt16LE(1, k + 4); head.writeUInt16LE(32, k + 6); head.writeUInt32LE(all[i].length, k + 8); head.writeUInt32LE(at, k + 12); at += all[i].length; }); return Buffer.concat([head, ...all]);
 }
-writeFileSync(new URL('icon.png', import.meta.url), png(512)); writeFileSync(new URL('icon.ico', import.meta.url), ico([16, 20, 24, 32, 40, 48, 64, 128, 256]));
+/** The picture at the side of the installer, as a plain bitmap of 164 by 314, the size it has there. */
+export function side() {
+  const W = 164, H = 314, row = Math.ceil(W * 3 / 4) * 4, o = Buffer.alloc(54 + row * H), w = 14, gap = 8; o.write('BM'); o.writeUInt32LE(o.length, 2); o.writeUInt32LE(54, 10); o.writeUInt32LE(40, 14); o.writeInt32LE(W, 18); o.writeInt32LE(H, 22); o.writeUInt16LE(1, 26); o.writeUInt16LE(24, 28); o.writeUInt32LE(row * H, 34);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = y / H; let c = [0x33 - 0x17 * t, 0x39 - 0x1a * t, 0x3f - 0x1c * t];
+    BARS.forEach(([h, col], i) => { const a = inside(x + 0.5, y + 0.5, W / 2 + (i - 2) * (w + gap), H / 2, w, Math.round(h * 90) * 2, w / 2); c = c.map((v, k) => v + (rgb(col)[k] - v) * a); }); o.set([c[2], c[1], c[0]].map(Math.round), 54 + (H - 1 - y) * row + x * 3);
+  }
+  return o;
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) { writeFileSync(new URL('icon.png', import.meta.url), png(512)); writeFileSync(new URL('icon.ico', import.meta.url), ico([16, 20, 24, 32, 40, 48, 64, 128, 256])); }
