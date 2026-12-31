@@ -6,6 +6,7 @@ import { hashSeed, randomTrack, makeRng, isCurve, curveAt, lfo, clamp, semis, db
 import { loudness } from './analyze.js';
 import { applyPerform } from './perform.js';
 import { applySpace, spaceTail } from './space.js';
+import { media, tape } from './media.js';
 
 export const MAX_SECONDS = 60;
 
@@ -117,6 +118,7 @@ function renderDry(layer, all, opt) {
 }
 /** A layer as it goes into the mix. used: samples before its effects ring out. whole: the same without a cut. lead: samples cut off its start. */
 function renderLayer(layer, all, opt) {
+  if (METHODS[layer.method].recorded) return renderTape(layer, opt);
   const { sr, cache } = opt, dry = renderDry(layer, all, opt), { effects, trim } = layer, back = !!layer.reverse, n = dry.used;
   if (!effects.length && !back && !isCut(trim)) return dry;
   const key = `${dry.key}${JSON.stringify([effects, back, trim])}`; if (cache?.has(key)) { opt.used.add(key); return cache.get(key); }
@@ -130,6 +132,63 @@ function renderLayer(layer, all, opt) {
   const res = { key, l, r, used: to - from, whole: n, lead: from, silent };
   if (cache) { cache.set(key, res); opt.used.add(key); }
   return res;
+}
+
+// ---------- recordings
+/** How long the recording of a layer is, in its own seconds: what the recipe says, or else the file. */
+const tapeSeconds = (layer) => (layer.params.seconds > 0 ? layer.params.seconds : media.get(layer.params.file)?.seconds ?? 0);
+/** How many seconds of its recording a layer plays in one second. more: extra semitones. */
+const tapeRate = (layer, more = 0) => clamp(layer.params.speed, 0.05, 20) * semis(layer.pitch + more);
+const TIMED = ['crush', 'ring', 'tremolo', 'chorus', 'flanger', 'phaser']; // effects that move by themselves as time passes
+const fadeEnds = (x, len, fadeIn, fadeOut, sr) => { const a = Math.min(len, Math.round(fadeIn * sr)), b = Math.min(len, Math.round(fadeOut * sr)); for (let i = 0; i < a; i++) x[i] *= smooth(i / a); for (let i = 0; i < b; i++) x[len - 1 - i] *= smooth(i / b); };
+/**
+ * A recording layer as it goes into the mix. Its cut is in seconds of the recording, and every hit plays that same piece, at the
+ * layer's speed and pitch. So a random take or another pitch never plays a different piece, and a cut-out footstep can be repeated.
+ * The level comes from the whole recording, so a cut changes nothing about what is left.
+ */
+function renderTape(layer, opt) {
+  const { sr, seed, cache } = opt, { id, params, repeat, mods, pitch, trim, effects } = layer, back = !!layer.reverse, m = media.get(params.file), pulse = mods.filter((x) => x.param === 'level' && x.depth > 0);
+  const base = JSON.stringify([id, 'recording', params, repeat, pulse, pitch, trim, back, seed, sr, opt.pitch, m ? m.left.length : -1]), key = effects.length ? `${base}${JSON.stringify(effects)}` : base;
+  if (cache?.has(key)) { opt.used.add(key); return cache.get(key); }
+  const keep = (k, res) => { if (cache) { cache.set(k, res); opt.used.add(k); } return res; };
+  const S = tapeSeconds(layer), [ca, cb] = pieceOf(trim, S), hits = hitsOf(layer, seed), r0 = tapeRate(layer, opt.pitch + hits[0].pitch);
+  let dry = cache?.get(base); if (dry) opt.used.add(base);
+  if (!dry) {
+    const rates = hits.map((h) => tapeRate(layer, opt.pitch + h.pitch)), at = hits.map((h) => Math.round(h.at * sr)), lens = rates.map((r) => Math.max(1, Math.round((cb - ca) / r * sr)));
+    const n = Math.max(1, Math.min(MAX_SECONDS * sr, Math.max(...at.map((a, h) => a + lens[h])))), ok = !!m && m.peak > 1e-7 && S > 0, two = ok && m.right !== m.left;
+    const l = new Float32Array(n), r = two ? new Float32Array(n) : l;
+    // Never a click: a cut edge fades over a few milliseconds, and so do the two ends of the recording itself, more quickly.
+    const head = Math.max(trim.fadeIn, ca > 0 ? 0.002 : 0.0005), tail = Math.max(trim.fadeOut, cb < S ? 0.005 : 0.003), ends = back ? [Math.max(trim.fadeOut, cb < S ? 0.005 : 0.003), Math.max(trim.fadeIn, ca > 0 ? 0.002 : 0.0005)] : [head, tail];
+    if (ok) hits.forEach((hit, h) => {
+      const len = Math.min(lens[h], n - at[h]); if (len <= 0) return; const step = rates[h] * m.sampleRate / sr, from = ca * m.sampleRate, g = new Float32Array(len).fill(hit.gain / m.peak);
+      for (const w of pulse) { const rnd = randomTrack(hashSeed(seed, id, h), 'mod', w.rate); let x = 1; for (let i = 0; i < len; i++) { if (i % 8 === 0) x = 1 - w.depth * (0.5 - 0.5 * lfo(w.wave, w.rate * i / sr, rnd)); g[i] *= x; } }
+      fadeEnds(g, len, ends[0], ends[1], sr);
+      const x = tape(m.left, from, step, len); for (let i = 0; i < len; i++) l[at[h] + i] += x[i] * g[i];
+      if (two) { const y = tape(m.right, from, step, len); for (let i = 0; i < len; i++) r[at[h] + i] += y[i] * g[i]; }
+    });
+    if (back) { l.reverse(); if (r !== l) r.reverse(); }
+    const why = !params.file ? `layer "${id}" has no sound yet: write a prompt and generate one.` : !m ? `the recording of layer "${id}" is not in the folder of sounds.` : '';
+    // whole: as long as it would be without a cut. lead: how much of that lies before the piece that plays.
+    dry = keep(base, { key: base, l, r, used: n, whole: Math.round((Math.max(...hits.map((h) => h.at)) + S / r0) * sr), lead: Math.round((back ? S - cb : ca) / r0 * sr), silent: !ok || (peakOf(l) < 1e-7 && peakOf(r) < 1e-7), why });
+  }
+  if (!effects.length) return dry;
+  // Effects run in the time of the uncut recording, like those of other layers. So a sweep stays where it was when the start is cut.
+  // Effects that do the same at any moment need no such wait, which matters for a short piece from the end of a long recording.
+  const lead = effects.some((e) => !e.bypass && (TIMED.includes(e.type) || Object.values(e).some(isCurve))) ? dry.lead : 0, { used } = dry;
+  const total = Math.min(MAX_SECONDS * sr, lead + used + Math.ceil(tailOf(effects) * sr)), pad = (x) => { const o = new Float32Array(total); o.set(x.subarray(0, Math.max(0, Math.min(x.length, total - lead))), Math.min(lead, total)); return o; };
+  let l = pad(dry.l), r = dry.r === dry.l ? l : pad(dry.r); [l, r] = applyEffects(l, r, effects, sr); if (lead) { const same = l === r; l = l.slice(lead); r = same ? l : r.slice(lead); }
+  return keep(key, { ...dry, key, l, r });
+}
+/**
+ * Where a layer lies in time, in played seconds: hits (when each starts), one (how long a hit is), whole (all of it without a cut)
+ * and the piece [a, b] of the whole that plays. rate: for a recording, how many of its own seconds pass in one, otherwise 0.
+ * An editor draws its clips from this. more: extra semitones, as a random take has.
+ */
+export function spanOf(layer, seed, more = 0) {
+  const all = hitsOf(layer, seed), hits = all.map((h) => h.at), last = Math.max(...hits);
+  if (!METHODS[layer.method].recorded) { const one = envLength(layer.env), whole = last + one, [a, b] = pieceOf(layer.trim, whole); return { hits, one, whole, a, b, rate: 0 }; }
+  const S = tapeSeconds(layer), rate = tapeRate(layer, more + all[0].pitch), [ca, cb] = pieceOf(layer.trim, S), one = S / rate, whole = last + one;
+  return { hits, one, whole, a: ca / rate, b: whole - (S - cb) / rate, rate, seconds: S };
 }
 
 /**
@@ -151,10 +210,10 @@ export function render(recipe, { variation = 0, sampleRate, cache, ghosts = fals
   for (const layer of R.layers) {
     const dg = variation ? vr.bi() * V.gain : 0, dt = variation && layer.start > 0 ? vr.bi() * V.timing : 0;
     const muted = layer.mute || (solo && !layer.solo); if (muted && !ghosts && (layer.mute || M.normalize === 'none')) continue;
-    const o = renderLayer(layer, R.layers, opt); if (o.silent && !muted) warnings.push(`layer "${layer.id}" is silent.`);
+    const o = renderLayer(layer, R.layers, opt); if (o.silent && !muted) warnings.push(o.why || `layer "${layer.id}" is silent.`);
     const g = dbToGain(clamp(layer.gain, -60, 12) + dg), t = (clamp(layer.pan, -1, 1) + 1) * Math.PI / 4, start = Math.max(0, layer.start + dt);
-    const uncut = isCut(layer.trim) && (ghosts || (steady && !layer.mute)) ? renderLayer({ ...layer, trim: UNCUT }, R.layers, opt) : null, [a, b] = pieceOf(layer.trim, o.whole / sr);
-    parts.push({ layer, o, uncut, muted, at: Math.round(start * sr), from: Math.round((start - (layer.reverse ? o.whole / sr - b : a)) * sr), gl: g * Math.cos(t) * Math.SQRT2, gr: g * Math.sin(t) * Math.SQRT2 });
+    const uncut = isCut(layer.trim) && (ghosts || (steady && !layer.mute)) ? renderLayer({ ...layer, trim: UNCUT }, R.layers, opt) : null, [a, b] = pieceOf(layer.trim, o.whole / sr), at = Math.round(start * sr);
+    parts.push({ layer, o, uncut, muted, at, from: METHODS[layer.method].recorded ? at - o.lead : Math.round((start - (layer.reverse ? o.whole / sr - b : a)) * sr), gl: g * Math.cos(t) * Math.SQRT2, gr: g * Math.sin(t) * Math.SQRT2 });
   }
   if (cache) for (const k of [...cache.keys()]) if (!opt.used.has(k) && cache.size > 80) cache.delete(k);
   const cross = M.loop ? Math.min(M.crossfade, M.duration) : 0, wanted = M.duration > 0 ? M.duration + cross : 0, cap = MAX_SECONDS * sr;

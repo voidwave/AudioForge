@@ -7,7 +7,7 @@ const PUSH = {
   fm: [['index', 'x', 0.7], ['index2', 'x', 0.7]],
   modal: [['hardness', '+', 0.3], ['brightness', '+', 0.22], ['noise', '+', 0.12], ['decay', 'x', 0.35]],
   physical: [['brightness', '+', 0.25], ['force', '+', 0.2], ['decay', 'x', 0.3]],
-  granular: [['density', 'x', 0.8], ['freq', 'x', 0.25]], additive: [['tilt', '+', -0.5], ['ring', 'x', 0.3]], retro: [],
+  granular: [['density', 'x', 0.8], ['freq', 'x', 0.25]], additive: [['tilt', '+', -0.5], ['ring', 'x', 0.3]], retro: [], recording: [],
 };
 const TIMES = { modal: ['decay', 'scrapeTime'], physical: ['decay', 'bubble'], additive: ['ring'], retro: ['jumpTime'] };
 const tidy = (v) => +v.toPrecision(4);
@@ -18,13 +18,17 @@ export function pushTone(l, k) {
   const defs = METHODS[l.method].params;
   for (const [name, how, amount] of PUSH[l.method]) { const d = defs[name]; l.params[name] = each(l.params[name], (y) => tidy(clamp(how === 'x' ? y * Math.pow(2, k * amount) : y + (y || amount > 0.15 ? k * amount : 0), d.min, d.max))); }
 }
-/** Makes everything about a layer that takes time last longer or shorter: envelope, ringing, glides, repeats, cuts and its start. Changes l. */
+/**
+ * Makes everything about a layer that takes time last longer or shorter: envelope, ringing, glides, repeats, cuts and its start. Changes l.
+ * A recording can only do that like a tape: it plays slower or faster, and its pitch goes with it. Its cut stays, being in its own seconds.
+ */
 export function stretchTime(l, by) {
+  const tape = !!METHODS[l.method].recorded; if (tape) l.params.speed = tidy(l.params.speed / by);
   const defs = METHODS[l.method].params, warp = (o) => { for (const n of Object.keys(o)) if (isCurve(o[n])) o[n] = { ...o[n], points: o[n].points.map(([t, y]) => [tidy(t * by), y]) }; };
   for (const t of ['attack', 'hold', 'decay', 'sustainTime', 'release']) l.env[t] = tidy(l.env[t] * by);
   for (const t of TIMES[l.method] || []) l.params[t] = tidy(clamp(l.params[t] * by, defs[t].min, defs[t].max));
   warp(l.params); l.effects = l.effects.map((e) => { const c = { ...e }; warp(c); return c; }); l.repeat.interval = tidy(clamp(l.repeat.interval * by, 0.005, 4));
-  l.start = +(l.start * by).toFixed(5); if (l.trim) for (const t of Object.keys(l.trim)) l.trim[t] = +(l.trim[t] * by).toFixed(5); // rounded alike, so a cut leaves the rest in place
+  l.start = +(l.start * by).toFixed(5); if (l.trim) for (const t of Object.keys(l.trim)) if (!(tape && (t === 'from' || t === 'to'))) l.trim[t] = +(l.trim[t] * by).toFixed(5); // rounded alike, so a cut leaves the rest in place
 }
 
 /**
@@ -41,7 +45,7 @@ export function applyPerform(R, extraForce = 0) {
       pushTone(l, k); l.gain += k * 10; l.env.decay *= Math.pow(2, k * 0.35); l.env.attack *= Math.pow(2, -k * 0.6);
       l.effects = l.effects.map((e) => (e.type === 'drive' ? { ...e, amount: each(e.amount, (y) => clamp(y + 7 * k, 0, 48)) } : e));
     }
-    if (s) { l.pitch -= 12 * s; if (stretch !== 1) stretchTime(l, stretch); }
+    if (s) { if (!METHODS[l.method].recorded) l.pitch -= 12 * s; if (stretch !== 1) stretchTime(l, stretch); } // a larger recording drops in pitch by playing slower
     return l;
   });
   const master = R.master.duration > 0 && stretch !== 1 ? { ...R.master, duration: R.master.duration * stretch } : R.master;

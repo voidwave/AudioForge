@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
-const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'methods', 'effects', 'recipe', 'space', 'perform', 'render', 'events', 'tune', 'problems'];
+const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'media', 'methods', 'effects', 'recipe', 'space', 'perform', 'render', 'events', 'tune', 'problems'];
 
 export function bundleEngine() {
   const body = ORDER.map((m) => `// --- ${m}\n{ // module\n` + 'MODULE' + `\n}\n`).map((wrap, i) => {

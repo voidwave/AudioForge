@@ -1,8 +1,11 @@
 // A folder of sounds: one recipe per .json file. Everything that reads or writes it goes through here, so nothing is ever lost:
 // earlier versions are kept, deleted sounds are only moved aside, and a file that someone else changed is never overwritten.
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { media } from './media.js';
 import { validateRecipe } from './recipe.js';
+import { decodeWav } from './wav.js';
 
 const oops = (code, text) => Object.assign(new Error(text), { code });
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i; // Windows keeps these for itself
@@ -20,8 +23,15 @@ export function put(file, data) {
 const json = (file, or = null) => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return or; } };
 const KEEP = 40, SITTING = 120000; // versions of each sound, and how long edits in the app count as one version
 
+// Recordings, such as the sounds MOSS makes: WAV files in .audioforge/media, each named by its content. A layer plays one by that name.
+const MEDIA = /^[a-f0-9]{16,64}$/, SHELF = /^[a-z0-9]{6,40}$/, ASIDE = 7 * 864e5, folders = new Set();
+const spots = (dir, id) => [join(dir, '.audioforge', 'media', `${id}.wav`), join(dir, '.audioforge', 'media', 'aside', `${id}.wav`)];
+/** Lets the recipes of this folder find their recordings when they are rendered. */
+export function recordingsIn(dir) { dir = resolve(dir); folders.delete(dir); folders.add(dir); return dir; }
+media.source((id) => { if (!MEDIA.test(id)) return null; for (const dir of [...folders].reverse()) for (const f of spots(dir, id)) if (existsSync(f)) return decodeWav(readFileSync(f)); return null; });
+
 export function openLibrary(dir) {
-  dir = resolve(dir); const own = (...p) => join(dir, '.audioforge', ...p), version = (f) => String(statSync(f).mtimeMs);
+  dir = recordingsIn(dir); const own = (...p) => join(dir, '.audioforge', ...p), version = (f) => String(statSync(f).mtimeMs);
   const file = (n) => { const bad = nameProblem(n); if (bad) throw oops(400, bad); return join(dir, `${n}.json`); }, has = (n) => existsSync(file(n));
   const story = (n) => { const d = own('history', n); return existsSync(d) ? readdirSync(d).filter((f) => /^\d+\.json$/.test(f)).map((f) => +f.slice(0, -5)).sort((a, b) => a - b) : []; }; // times of the versions, oldest first
   const past = (n, id) => json(own('history', n, `${id}.json`));
@@ -31,6 +41,15 @@ export function openLibrary(dir) {
     put(own('history', n, `${now}.json`), JSON.stringify({ by, what: what || undefined, since: same ? was.since || last : undefined, text })); if (same) rmSync(own('history', n, `${last}.json`), { force: true });
     for (const id of all.slice(0, Math.max(0, all.length + 1 - KEEP))) rmSync(own('history', n, `${id}.json`), { force: true });
   }
+  /** Which of these recordings a sound still plays: now, in an earlier version or in a deleted sound. One that waits among the tries of a layer counts too. */
+  function used(ids) {
+    const found = new Set(), look = (f) => { let t; try { t = readFileSync(f, 'utf8'); } catch { return; } for (const id of ids) if (t.includes(id)) found.add(id); };
+    const walk = (d, deep) => { let all; try { all = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of all) { if (found.size === ids.length) return; if (e.isDirectory()) { if (deep) walk(join(d, e.name), deep - 1); } else if (e.name.endsWith('.json')) look(join(d, e.name)); } };
+    walk(dir, 0); walk(own('history'), 1); walk(own('deleted'), 1); walk(own('tries'), 0); return found;
+  }
+  /** Brings a recording back that was set aside, because something plays it again. */
+  const back = (id) => { const [f, aside] = spots(dir, id); if (!existsSync(f) && existsSync(aside)) try { renameSync(aside, f); } catch { /* it still plays from where it is */ } };
+  const shelf = (s) => { if (!SHELF.test(s || '')) throw oops(400, 'That is not the name of a shelf of tries.'); return own('tries', `${s}.json`); };
   const lib = {
     dir,
     /** [{ name, version }] in order of name. */
@@ -43,6 +62,7 @@ export function openLibrary(dir) {
       try { mkdirSync(dir, { recursive: true }); } catch { throw oops(500, `The folder ${dir} can't be reached. Connect its drive, or choose another folder in the menu of AudioForge.`); }
       const old = existsSync(f) ? readFileSync(f, 'utf8') : null; if (base !== undefined && (old === null ? '' : version(f)) !== base) throw oops(409, 'The file changed on disk.');
       if (old === text) return version(f); if (old !== null) remember(n, old, 'file', ''); // someone may have changed it without us
+      for (const [, id] of text.matchAll(/"file":\s*"([a-f0-9]{16,64})"/g)) back(id);
       put(f, text); remember(n, text, by, what); return version(f);
     },
     /** Moved aside, never erased. */
@@ -70,6 +90,33 @@ export function openLibrary(dir) {
       const f = join(folder, ...parts), key = process.platform === 'win32' ? f.toLowerCase() : f, log = json(own('exports.json'), {}), mark = () => { const s = statSync(f); return `${s.size} ${Math.round(s.mtimeMs)}`; };
       if (existsSync(f) && !replace && log[key] !== mark()) throw oops(409, `${f} exists already and was not made by AudioForge.`);
       put(f, bytes); delete log[key]; log[key] = mark(); put(own('exports.json'), JSON.stringify(Object.fromEntries(Object.entries(log).slice(-3000)))); return f;
+    },
+    media: {
+      /** Keeps a WAV file under the name of its content and says what it is: { id, seconds, sampleRate }. The same sound twice is kept once. */
+      put(bytes) {
+        let a; try { a = decodeWav(bytes); } catch (e) { throw oops(400, e.message); } if (!a.left.length || !(a.sampleRate >= 4000 && a.sampleRate <= 384000)) throw oops(400, 'The recording is empty.');
+        const id = createHash('sha256').update(bytes).digest('hex').slice(0, 32), f = spots(dir, id)[0]; back(id); if (!existsSync(f)) put(f, bytes); return { id, seconds: a.left.length / a.sampleRate, sampleRate: a.sampleRate };
+      },
+      /** Where the recording is, or null. */
+      file: (id) => (MEDIA.test(id || '') && spots(dir, id).find(existsSync)) || null,
+      has: (id) => !!lib.media.file(id),
+      read(id) { const f = lib.media.file(id); if (!f) throw oops(404, 'That recording is not in the folder of sounds.'); return readFileSync(f); },
+    },
+    /** The tries of one layer, oldest first: [{ id, at, seconds, prompt, ... }]. id names the recording. */
+    tries(s) { const all = json(shelf(s), {})?.tries; return Array.isArray(all) ? all.filter((t) => MEDIA.test(t?.id || '')) : []; },
+    /** Puts a recording among the tries of a layer, with how it was made. */
+    addTry(s, entry) { if (!lib.media.has(entry?.id)) throw oops(400, 'That recording is not in the folder of sounds.'); const all = [...lib.tries(s).filter((t) => t.id !== entry.id), { ...entry, at: entry.at || Date.now() }]; put(shelf(s), JSON.stringify({ tries: all })); return all; },
+    /** Takes a try away. Its recording is set aside, unless a sound still plays it, and erased a week later if nothing asked for it again. */
+    removeTry(s, id) {
+      const all = lib.tries(s), rest = all.filter((t) => t.id !== id); if (rest.length === all.length) throw oops(404, 'There is no such try.'); put(shelf(s), JSON.stringify({ tries: rest }));
+      const [f, aside] = spots(dir, id); if (existsSync(f) && !used([id]).has(id)) try { mkdirSync(dirname(aside), { recursive: true }); renameSync(f, aside); const now = new Date(); utimesSync(aside, now, now); } catch { /* then it stays */ }
+      return rest;
+    },
+    /** Erases the recordings that were set aside long enough ago. Returns how many. */
+    tidy(now = Date.now()) {
+      const d = own('media', 'aside'); let old; try { old = readdirSync(d).filter((f) => MEDIA.test(f.slice(0, -4)) && f.endsWith('.wav') && now - statSync(join(d, f)).mtimeMs > ASIDE).map((f) => f.slice(0, -4)); } catch { return 0; }
+      const keep = old.length ? used(old) : new Set(); let n = 0; for (const id of old) if (keep.has(id)) back(id); else try { rmSync(join(d, `${id}.wav`)); n++; } catch { /* next time */ }
+      return n;
     },
   };
   return lib;

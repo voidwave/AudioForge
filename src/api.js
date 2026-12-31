@@ -4,10 +4,11 @@ import { bundleEditor, font } from './bundle.js';
 
 /**
  * Answers one request: { method, path, query, body } where body() gives the bytes that were sent. Returns { status, type, data, policy }.
- * lib() gives the open folder. app: the extra things the desktop app can do, by name.
+ * lib() gives the open folder. app: the extra things the desktop app can do, by name. ai: MOSS on this computer (ai.js), if it is there.
  */
-export function editorApi(lib, { app = null, exports = () => undefined } = {}) {
+export function editorApi(lib, { app = null, exports = () => undefined, ai = null } = {}) {
   const json = (data, status = 200) => ({ status, type: 'application/json', data: JSON.stringify(data ?? {}) });
+  const moss = () => { if (!ai) throw Object.assign(new Error('MOSS is not part of this.'), { code: 404 }); return ai; };
   const routes = {
     'GET /': () => { const nonce = randomBytes(16).toString('base64'); return { status: 200, type: 'text/html; charset=utf-8', data: bundleEditor({ server: true, app: !!app, nonce }), policy: `default-src 'none'; script-src 'nonce-${nonce}'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` }; },
     'GET /api/files': () => json({ dir: lib().dir, files: lib().list() }),
@@ -20,6 +21,19 @@ export function editorApi(lib, { app = null, exports = () => undefined } = {}) {
     'GET /api/taste': () => ({ status: 200, type: 'application/json', data: JSON.stringify(lib().taste()) }),
     'PUT /api/taste': async (q, text) => json(lib().setTaste(JSON.parse(await text()))),
     'PUT /api/export': async (q, text, body) => json({ path: lib().export(q.get('file') || '', await body(), { folder: exports(), replace: q.has('replace') }) }),
+    // Recordings that layers play, and the tries of a layer
+    'GET /api/media': (q) => ({ status: 200, type: 'audio/wav', data: lib().media.read(q.get('id')) }),
+    'GET /api/tries': (q) => json(lib().tries(q.get('shelf'))),
+    'DELETE /api/tries': (q) => json(lib().removeTry(q.get('shelf'), q.get('id'))),
+    // MOSS: what it is doing, and what the person asks of it
+    'GET /api/ai': () => json(ai ? ai.state() : { can: false, why: 'MOSS makes sounds in AudioForge on a Windows PC.' }),
+    'POST /api/ai/setup': () => json(moss().setup()),
+    'POST /api/ai/pause': async () => json(await moss().pause()),
+    'POST /api/ai/generate': async (q, text) => json(moss().generate(JSON.parse(await text()))),
+    'POST /api/ai/stop': async () => json(await moss().stop()),
+    'POST /api/ai/free': async () => json(await moss().free()),
+    'POST /api/ai/remove': async () => json(await moss().remove()),
+    'PUT /api/ai/settings': async (q, text) => json(await moss().configure(JSON.parse(await text()))),
   };
   return async ({ method, path, query, body }) => {
     const text = async () => Buffer.from(await body()).toString('utf8');
