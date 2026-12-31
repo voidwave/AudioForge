@@ -109,7 +109,10 @@ else if (cmd === 'compare') {
 else if (cmd === 'mutate') {
   const f = need(0, 'recipe'), r = load(f); if (!check(f, r)) process.exit(1); const n = number('count', 4, 1, 100), am = number('amount', 0.15, 0.01, 1), s0 = number('seed', 1, 0, 1e9);
   for (let i = 0; i < n; i++) { const m = AF.mutateRecipe(r, am, s0 + i), p = join(o.out || dirname(f), `${stem(f)}_m${i + 1}.json`); if (existsSync(p)) fail(`${p} already exists.`); m.name = `${r.name ?? stem(f)}_m${i + 1}`; write(p, AF.recipeToText(m)); console.log(p); }
-} else if (cmd === 'serve') { const { serve } = await import('../src/server.js'); serve(resolve(files[0] || '.'), number('port', 4777, 0, 65535)); }
+} else if (cmd === 'serve') {
+  const { serve } = await import('../src/server.js'); serve(resolve(files[0] || '.'), number('port', 4777, 0, 65535));
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => process.exit(0)); // so that what it started (the MOSS engine) closes with it
+}
 else if (cmd === 'events') {
   const n = files[0]; if (n && !describeBlock(n)) fail(`Unknown block "${n}". Known: ${Object.keys(AF.PARTS).join(', ')}`);
   console.log(n ? (o.json ? JSON.stringify(AF.PARTS[n], null, 2) : describeBlock(n)) : `Building blocks\n${listBlocks()}\n\nPresets\n${listPresets()}`);

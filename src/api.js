@@ -25,6 +25,7 @@ export function editorApi(lib, { app = null, exports = () => undefined, ai = nul
     'GET /api/media': (q) => ({ status: 200, type: 'audio/wav', data: lib().media.read(q.get('id')) }),
     'GET /api/tries': (q) => json(lib().tries(q.get('shelf'))),
     'DELETE /api/tries': (q) => json(lib().removeTry(q.get('shelf'), q.get('id'))),
+    'PUT /api/tries': async (q, text) => { const all = JSON.parse(await text())?.tries; if (!Array.isArray(all) || all.length > 64) throw Object.assign(new Error('That is not a list of tries.'), { code: 400 }); let list = lib().tries(q.get('shelf')); for (const t of all) list = lib().addTry(q.get('shelf'), t); return json(list); }, // puts deleted tries back
     // MOSS: what it is doing, and what the person asks of it
     'GET /api/ai': () => json(ai ? ai.state() : { can: false, why: 'MOSS makes sounds in AudioForge on a Windows PC.' }),
     'POST /api/ai/setup': () => json(moss().setup()),

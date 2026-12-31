@@ -23,7 +23,7 @@ on('breed', breed); on('keep', () => chooseVersion(false)); on('keepMore', () =>
 const startCard = (t, sub, fn) => h('button', { onclick: fn }, t, h('small', { textContent: sub }));
 $('presets').append(...Object.entries(AF.EVENT_PRESETS).map(([k, p]) => startCard(p.label, p.parts.map((x) => PARTS[x.kind].label.toLowerCase()).join(' + '), () => begin(k, AF.makeEvent(k, p.parts, p)))));
 $('kinds').append(...Object.entries(PARTS).map(([k, p]) => startCard(p.label, p.help, () => begin(k, AF.makeEvent(k, [{ kind: k }])))));
-$('bare').append(...Object.entries(METHODS).map(([k, m]) => startCard(m.label, `${m.help.split('.')[0]}.`, () => begin(k, { ...AF.createRecipe(k), layers: [AF.createLayer(k, k)] }, 'layers'))));
+$('bare').append(...Object.entries(METHODS).filter(([, m]) => !m.recorded).map(([k, m]) => startCard(m.label, `${m.help.split('.')[0]}.`, () => begin(k, { ...AF.createRecipe(k), layers: [AF.createLayer(k, k)] }, 'layers'))));
 $('sound').onchange = async (e) => { const n = e.target.value; keepDraft(); stop(); wake(); if (await load(n)) auto(); }; on('new', () => $('dNew').showModal()); let sure = false;
 on('menu', () => {
   sure = false; $('nName').value = current; $('nErr').hidden = true; $('del').textContent = 'Delete'; $('del').hidden = !!EXAMPLES[current]; $('save').hidden = $('revert').hidden = SERVER; $('revert').disabled = !saved || !dirty(); $('save').textContent = 'Save recipe file';

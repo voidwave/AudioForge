@@ -35,7 +35,7 @@ async function exportFiles(over = false) {
   $('xGo').disabled = true; $('xProg').hidden = false; $('xProg').value = 0; $('xAsk').hidden = true; const taken = [];
   try {
     const nm = safeName(current), list = [{ name: nm, recipe: R }, ...kin().map((x) => ({ name: safeName(`${nm}_${x.option.replace(/\W+/g, '_')}`), recipe: x.recipe }))];
-    const { files } = await slow.run('files', { list, takes: clamp(Math.round(+$('xTakes').value || 0), 0, 50), layers: $('xLayers').checked, bits: +$('xBits').value, mono: $('xMono').checked, sampleRate: +$('xRate').value || undefined }, (p) => { $('xProg').value = p; });
+    await giveTapes(R); const { files } = await slow.run('files', { list, takes: clamp(Math.round(+$('xTakes').value || 0), 0, 50), layers: $('xLayers').checked, bits: +$('xBits').value, mono: $('xMono').checked, sampleRate: +$('xRate').value || undefined }, (p) => { $('xProg').value = p; });
     if (SERVER) for (const [f, b] of files) try { await api(`/api/export?file=${encodeURIComponent(f)}${over ? '&replace' : ''}`, { method: 'PUT', body: b }); } catch (e) { if (e.status !== 409) throw e; taken.push(f); } else if (files.length === 1) await give(files[0][0], files[0][1], 'audio/wav'); else await give(`${nm}.zip`, zip(files), 'application/zip');
     const n = files.length - taken.length; if (taken.length) { $('xAskText').textContent = `${taken.slice(0, 3).join(', ')}${taken.length > 3 ? ` and ${taken.length - 3} more` : ''} in that folder ${taken.length > 1 ? 'were' : 'was'} not made by AudioForge, so ${taken.length > 1 ? 'they were' : 'it was'} left alone.`; $('xAsk').hidden = false; }
     if (n) say(SERVER ? `${n} file${n > 1 ? 's' : ''} written.` : 'Exported.', ...(APP ? [['Show files', () => appDo('showExports')]] : []));

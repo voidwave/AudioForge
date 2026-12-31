@@ -168,6 +168,7 @@ export function createAi(lib, opt = {}) {
     if (remote) return remote; if (proc && !proc.gone) return proc.url; const k = engineKey(), m = modelKey(), e = catalog.engines[k]; await listDevices(k); const d = device(k), port = await freePort(), [cmd, ...args] = command(k);
     // Paths are given from the folder it runs in, so a user name with other letters than the engine's own reading of paths knows cannot break them.
     put(P.config(), JSON.stringify({ host: '127.0.0.1', port, backend: e.backend, ...(d && { device: d.index }), ...(e.backend === 'cpu' && { threads: clamp(Math.floor(cpus().length / 2), 4, 16) }), lazy_load: true, max_loaded_models: 1, models: [{ id: 'moss', family: 'moss_soundeffect', path: `models/${catalog.models[m].file}`, task: 'gen', mode: 'offline' }] }, null, 2)); fs.rmSync(P.log(), { force: true });
+    if (j?.stopping) throw oops('ESTART', 'Stopped.'); // asked to stop while it looked at the graphics cards
     const child = spawn(cmd, [...args, '--config', 'engine.json', '--no-ui', '--log-file', 'engine.log'], { cwd: home, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), p = { child, url: `http://127.0.0.1:${port}`, key: k, model: m, tail: '', gone: false, fresh: true };
     const note = (b) => { p.tail = (p.tail + b.toString('utf8')).slice(-6000); }; child.stdout.on('data', note); child.stderr.on('data', note);
     p.exit = new Promise((r) => { const over = () => { p.gone = true; engines.delete(child); r(); }; child.on('exit', (code) => { p.code = code; over(); }); child.on('error', (err) => { note(Buffer.from(`\n${err.message}`)); over(); }); }); engines.add(child); proc = p;
@@ -201,6 +202,7 @@ export function createAi(lib, opt = {}) {
         j.made.push(m.id); learn(j, p, took, first, logFrom(mark)); if (p) p.fresh = false;
       }
     } catch (e) { if (!j.stopping) { const tail = `${e.tail || p?.tail || ''}`; j.error = explain(e, tail); j.details = [`${e.message}`, tail.trim() && `The engine wrote:\n${tail.trim().slice(-2500)}`, logFrom(0).trim() && `Its log ends with:\n${logFrom(0).trim().split(/\r?\n/).slice(-25).join('\n')}`].filter(Boolean).join('\n\n'); } }
+    if (j.stopping && !remote) await stopEngine(); // also when Stop came while the engine was starting
     last = { id: j.id, shelf: j.shelf, made: j.made, tries: j.tries, error: j.error, details: j.details || '', stopped: j.stopping, at: Date.now() }; job = null;
     if (proc && !proc.gone && conf.unload > 0) { clearTimeout(idle); idle = setTimeout(() => { if (!job) stopEngine(); }, conf.unload * 60000); idle.unref?.(); }
   }

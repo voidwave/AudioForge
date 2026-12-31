@@ -122,7 +122,7 @@ const peakIn = (x) => { let p = 1e-9; for (let i = 0; i < x.length; i++) { const
 let popFrom = null;
 /** Opens a small window next to `anchor`; on a phone it sits above the play bar. */
 function pop(anchor, label, ...kids) {
-  const e = $('pop'), again = popFrom === anchor && !e.hidden; shut(); if (again) return false; if (!kids[0]?.classList?.contains('menu')) e.classList.remove('wide');
+  const e = $('pop'), again = popFrom === anchor && !e.hidden; shut(); if (again) return false; if (!kids[0]?.classList?.contains('menu')) e.classList.remove('wide'); e.classList.toggle('mid', !!kids[0]?.classList?.contains('mid'));
   e.replaceChildren(...kids.flat().filter(Boolean)); e.setAttribute('aria-label', label); e.hidden = false; popFrom = anchor; e.scrollTop = 0;
   if (!phone.matches) {
     const r = anchor.getBoundingClientRect(), w = e.offsetWidth, H = e.offsetHeight, below = r.bottom + 6 + H < innerHeight;

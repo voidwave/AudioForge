@@ -17,10 +17,12 @@ const hitsOf = (l) => AF.hitsOf(l, AF.seedOf(R.seed, take)).map((x) => x.at);
 /**
  * Where a layer's clip lies. from, to: its edges on the ruler. whole: how long the sound is without a cut, and [a, b] the piece of it
  * that plays. left, right: how much is hidden beyond each edge. one: the length of one hit, hits: when each starts in the whole sound.
+ * A recording also has rate (how many of its own seconds pass in one that is heard) and seconds (how long it is itself).
  */
 function clipOf(id) {
-  const l = played(id), hits = hitsOf(l), one = AF.envLength(l.env), whole = Math.max(...hits) + one, [a, b] = AF.pieceOf(l.trim, whole), back = !!l.reverse;
-  return { l, hits, one, whole, a, b, back, from: l.start, to: l.start + b - a, left: back ? whole - b : a, right: back ? a : whole - b };
+  const l = played(id), back = !!l.reverse, c = AF.spanOf(l, AF.seedOf(R.seed, take)); let { one, whole, a, b } = c; const empty = c.rate > 0 && !(c.seconds > 0);
+  if (empty) { a = 0; one = b = whole = Math.max(...c.hits) + (l.ai?.seconds || 5) / c.rate; } // an AI sound that is not made yet: as long as it is asked to be
+  return { l, hits: c.hits, one, whole, a, b, back, rate: c.rate, seconds: c.seconds || 0, empty, from: l.start, to: l.start + b - a, left: back ? whole - b : a, right: back ? a : whole - b };
 }
 /** Turns a time in a layer's whole sound into its place on the ruler, and back. A reversed layer runs backwards. */
 const onRuler = (c, t) => (c.back ? c.from - c.left + c.whole - t : c.from - c.left + t), inSound = (c, t) => (c.back ? c.whole - t + c.from - c.left : t - c.from + c.left);
@@ -45,10 +47,12 @@ const colourOf = (id) => listed().colours.get(id) ?? MASTER;
 const anySolo = () => R.layers.some((l) => l.solo), quiet = (l) => l.mute || (anySolo() && !l.solo);
 
 // ---------- settings that can change over time
-const paramField = (id, k) => { const d = METHODS[layer(id).method].params[k]; return field(d, () => layer(id)?.params, k, `${id}.p.${k}`, { locked: () => layer(id)?.locked, span: () => AF.envLength(layer(id).env), curves: true, not: id, inside: true }); };
+const paramField = (id, k) => { const d = METHODS[layer(id).method].params[k]; return field(d, () => layer(id)?.params, k, `${id}.p.${k}`, { locked: () => layer(id)?.locked, span: () => oneLength(id), curves: true, not: id, inside: true }); };
 const effectField = (id, i, k) => { const list = () => (id === '*' ? R.master : layer(id))?.effects, d = EFFECTS[list()[i].type].params[k]; return field(d, () => list()?.[i], k, `${id}.fx${i}.${k}`, { locked: () => layer(id)?.locked, span: () => wholeLength(id), curves: true, name: `${EFFECTS[list()[i].type].label}: ${d.label.toLowerCase()}` }); };
 /** Length of everything a layer plays, in the recipe's own seconds. */
-const wholeLength = (id) => { const l = layer(id); return l ? Math.max(...hitsOf(l)) + AF.envLength(l.env) : sound?.duration || 1; };
+const wholeLength = (id) => { const l = layer(id); return l ? AF.spanOf(l, AF.seedOf(R.seed, take)).whole || l.ai?.seconds || 1 : sound?.duration || 1; };
+/** Length of one hit of a layer, in the recipe's own seconds. */
+const oneLength = (id) => { const l = layer(id); return (l && AF.spanOf(l, AF.seedOf(R.seed, take)).one) || l?.ai?.seconds || 1; };
 /** Every setting of a layer, or of the master, that can be a curve. */
 function movable(id) {
   const l = layer(id), out = []; if (l) for (const [k, d] of Object.entries(METHODS[l.method].params)) if (d.auto && AF.isVisible(d, l.params)) out.push(paramField(id, k));
@@ -123,14 +127,14 @@ const firstHeard = (c) => c.hits.reduce((best, t, i) => (t >= c.a - 0.001 && (c.
 const INSET = 13; // the fade spots keep this far from the edges, so an edge can be held beside them
 /** The spots on a selected clip that can be dragged besides its edges: [x, y, what, setting]. */
 function clipSpots(id, H) {
-  const c = clipOf(id); if (tool === 'env') { const t0 = c.hits[firstHeard(c)]; return envPoints(c.l.env).map(([t, y], i) => [atX(onRuler(c, t0 + t)), 5 + (1 - y) * (H - 12), 'env', i]); }
+  const c = clipOf(id); if (c.rate) { if (tool === 'env' || c.empty) return []; } else if (tool === 'env') { const t0 = c.hits[firstHeard(c)]; return envPoints(c.l.env).map(([t, y], i) => [atX(onRuler(c, t0 + t)), 5 + (1 - y) * (H - 12), 'env', i]); }
   const x0 = atX(c.from), x1 = atX(c.to); if (H < 40 || x1 - x0 < 44) return []; const { fadeIn, fadeOut } = c.l.trim;
   return [[clamp(atX(c.from + fadeIn), x0 + INSET, x1 - INSET), 9, 'in'], [clamp(atX(c.to - fadeOut), x0 + INSET, x1 - INSET), 9, 'out']];
 }
 function paintClip(g, w, H, id) {
   timeLines(g, w, H); const c = clipOf(id), T = c.l.trim, len = c.to - c.from, colour = colourOf(id), on = sel === id, x0 = atX(c.from), x1 = Math.max(x0 + 3, atX(c.to)), top = 3, tall = H - 6, s = stems[id], a = clamp(x0, -8, w + 8), b = clamp(x1, -8, w + 8);
   g.beginPath(); g.roundRect(a, top, Math.max(1, b - a), tall, 4); g.fillStyle = mixInk(colour, LANE, 0.16); g.fill();
-  if (s) {
+  if (s && !c.empty) {
     const draw = (x, zero, from, to, more) => { const p = Math.max(0, Math.floor(from)), q = Math.min(w, Math.ceil(to)); if (p < q) trace(g, x, sound.sampleRate, { from: p, to: q, at: (i) => timeAt(i) - zero, mid: H / 2, tall: tall / 2 - 1, peak: peakOfStem[id], colour, bend: 0.75, ...more }); };
     const all = uncut[id] ?? s, zero = c.from - c.left - (uncut[id] ? 0 : starts[id] ?? 0), moved = c.from - (starts[id] ?? c.from); // the waveform follows the clip while a new render is on its way
     const end = Math.max(x0 + 1, Math.floor(x1)); if (made[id] === cutOf(layer(id))) { draw(s, moved, x0, end); g.globalAlpha = 0.3; draw(s, moved, Math.ceil(x1), atX(sound.duration), { thin: true }); g.globalAlpha = 1; } // thin: what effects leave ringing after the clip
@@ -145,13 +149,14 @@ function paintClip(g, w, H, id) {
     g.beginPath(); g.moveTo(l, top); for (let x = l; x < r; x += 1) g.lineTo(x, y(x)); g.lineTo(r, y(r)); g.lineTo(r, top); g.closePath(); g.fillStyle = LANE; g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1;
     g.beginPath(); for (let x = l; x < r; x += 1) g.lineTo(x, y(x)); g.lineTo(r, y(r)); g.strokeStyle = on ? '#ffffff' : mixInk(colour, LANE, 0.75); g.lineWidth = 1.4; g.stroke();
   }
-  if (tool === 'env') { const first = firstHeard(c); c.hits.forEach((hit, i) => {
+  if (tool === 'env' && !c.rate) { const first = firstHeard(c); c.hits.forEach((hit, i) => {
     const y = (t) => 5 + (1 - AF.envAt(c.l.env, t)) * (H - 12), [p, q] = [atX(onRuler(c, hit)), atX(onRuler(c, hit + c.one))], l = Math.max(0, Math.min(p, q)), r = Math.min(w, Math.max(p, q)); if (l >= r) return;
     g.beginPath(); for (let x = l; x <= r; x += 1) g.lineTo(x, y(inSound(c, timeAt(x)) - hit)); g.strokeStyle = on ? '#ffffff' : colour; g.globalAlpha = i === first ? 1 : 0.4; g.lineWidth = 1.6; g.stroke(); g.globalAlpha = 1;
   }); }
-  if (!on) { g.beginPath(); g.roundRect(a + 0.5, top + 0.5, Math.max(1, b - a - 1), tall - 1, 4); g.strokeStyle = mixInk(colour, LANE, 0.5); g.lineWidth = 1; g.stroke(); return; }
+  const note = c.rate ? tapeNote(id) : ''; if (note && b - a > 30) { g.save(); g.beginPath(); g.rect(a, top, b - a, tall); g.clip(); g.font = `13px ${FONT}`; g.textAlign = 'left'; g.fillStyle = on ? '#ffffff' : mixInk(colour, LANE, 0.85); g.fillText(note, Math.max(a, 0) + 9, c.empty ? H / 2 + 4 : top + 15); g.restore(); }
+  if (!on) { g.beginPath(); g.roundRect(a + 0.5, top + 0.5, Math.max(1, b - a - 1), tall - 1, 4); if (c.empty) g.setLineDash([5, 4]); g.strokeStyle = mixInk(colour, LANE, 0.5); g.lineWidth = 1; g.stroke(); g.setLineDash([]); return; }
   g.beginPath(); g.roundRect(a + 1, top + 1, Math.max(1, b - a - 2), tall - 2, 4); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke();
-  if (tool === 'move') { const k = Math.min(6, (x1 - x0) / 4); g.fillStyle = '#ffffff'; g.fillRect(x0, top + 1, k, tall - 2); g.fillRect(x1 - k, top + 1, k, tall - 2); }
+  if (tool === 'move' && !c.empty) { const k = Math.min(6, (x1 - x0) / 4); g.fillStyle = '#ffffff'; g.fillRect(x0, top + 1, k, tall - 2); g.fillRect(x1 - k, top + 1, k, tall - 2); }
   for (const [x, y, what] of clipSpots(id, H)) if (what === 'env') dot(g, x, y, '#ffffff'); else { g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = LANE; g.lineWidth = 1.5; g.stroke(); }
 }
 
@@ -161,7 +166,7 @@ function grabAt(id, x, y, H, touch) {
   const c = clipOf(id), x0 = atX(c.from), x1 = Math.max(x0 + 3, atX(c.to)), near = touch ? 20 : 9; let best = touch ? 24 : 11, hit = null;
   if (sel === id) for (const [sx, sy, what, i] of clipSpots(id, H)) { if (what !== 'env' && y > H * 0.48) continue; const q = Math.hypot(sx - x, sy - y); if (q < best) { best = q; hit = { what, i }; } } if (hit) return hit; // fades in the upper half, edges below
   if (touch && x1 - x0 < 48) return x > x0 - 16 && x < x1 + 16 ? { what: 'body' } : null; // too small to aim at an edge: move it, or zoom in to trim
-  const out = touch ? 18 : 5, inside = Math.min(near, (x1 - x0) / 4); if (tool === 'move' && x > x1 - inside && x < x1 + out) return { what: 'right' }; if (tool === 'move' && x > x0 - out && x < x0 + inside) return { what: 'left' };
+  const out = touch ? 18 : 5, inside = Math.min(near, (x1 - x0) / 4); if (c.empty) return x >= x0 && x <= x1 ? { what: 'body' } : null; if (tool === 'move' && x > x1 - inside && x < x1 + out) return { what: 'right' }; if (tool === 'move' && x > x0 - out && x < x0 + inside) return { what: 'left' };
   return x >= x0 && x <= x1 ? { what: 'body' } : null;
 }
 const CURSORS = { left: 'ew-resize', right: 'ew-resize', in: 'ew-resize', out: 'ew-resize', env: 'grab', body: 'grab' };
@@ -170,6 +175,11 @@ const CURSORS = { left: 'ew-resize', right: 'ew-resize', in: 'ew-resize', out: '
  * was and c are the layer and its clip before. Returns the new time and how much is hidden beyond the edge.
  */
 function setEdge(l, was, c, side, t) {
+  if (c.rate) { // a recording: its cut is in its own seconds, which pass c.rate times as fast as those on the ruler
+    if (c.empty) return [side === 'left' ? c.from : c.to, 0]; const S = c.seconds, [ca, cb] = AF.pieceOf(was.trim, S), put2 = (k, v) => { l.trim[k] = v <= 0.0005 || (k === 'to' && v >= S - 0.0005) ? 0 : +v.toFixed(4); };
+    if (side === 'left') { const d = clamp(t, Math.max(0, c.from - c.left), c.to - 0.002) - c.from; l.start = +Math.max(0, was.start + d / stretch()).toFixed(6); if (c.back) put2('to', cb - d * c.rate); else put2('from', ca + d * c.rate); return [c.from + d, c.left + d]; }
+    const d = clamp(t, c.from + 0.002, c.to + c.right) - c.to; if (c.back) put2('from', ca - d * c.rate); else put2('to', cb + d * c.rate); return [c.to + d, c.right - d];
+  }
   const s = stretch(), T = l.trim, cut = (k, v, none, digits = 6) => { T[k] = v <= 0.0001 || Math.abs(v - none) < 0.0002 ? 0 : +v.toFixed(digits); }, whole = c.whole / s, from = Math.min(was.trim.from, whole - 0.002), to = c.b / s;
   if (side === 'left') {
     const d = +((clamp(t, Math.max(0, c.from - c.left), c.to - 0.002) - c.from) / s).toFixed(4); l.start = +Math.max(0, was.start + d).toFixed(6);
@@ -191,7 +201,7 @@ function dragClip(e, id, { what, i }) {
       if (what === 'body') { const s = clamp(snapped(c.from + dt, v, c.to + dt), 0, AF.LAYER.start.max * k.start); l.start = +(s / k.start).toFixed(4); label = `Starts at ${showTime(s)}`; }
       if (what === 'left' || what === 'right') {
         const at = c[what === 'left' ? 'from' : 'to'], [t, hidden] = setEdge(l, was, c, what, snapped(at + dt, v)), past = what === 'right' && c.to + dt > c.to + c.right + 12 / view.pps;
-        label = past ? 'The sound ends here. Hold and Decay make it longer.' : `${what === 'left' ? 'Starts' : 'Ends'} at ${showTime(t)}, ${hidden > 0.0002 ? `${showTime(hidden)} cut off` : 'nothing cut off'}`;
+        label = past ? (c.rate ? 'The recording ends here.' : 'The sound ends here. Hold and Decay make it longer.') : `${what === 'left' ? 'Starts' : 'Ends'} at ${showTime(t)}, ${hidden > 0.0002 ? `${showTime(hidden)} cut off` : 'nothing cut off'}`;
       }
       if (what === 'in') label = `Fade in ${showTime(setFade(l, c, 'fadeIn', snapped(c.from + fadeIn + dt, v) - c.from))}`;
       if (what === 'out') label = `Fade out ${showTime(setFade(l, c, 'fadeOut', c.to - snapped(c.to - fadeOut + dt, v)))}`;
@@ -260,7 +270,7 @@ function partRow(g) {
   r.sync = () => r.classList.toggle('sel', sel === key2); if (g.id) r.dataset.id = key2; return r;
 }
 function trackRow(l) {
-  const id = l.id, level = levelField(id), small = phone.matches, c = lane((g, w, H) => paintClip(g, w, H, id), () => { const p = played(id); return `${renders}|${sel === id}|${tool}|${colourOf(id)}|${JSON.stringify([p.start, p.env, p.repeat, p.reverse, p.trim])}`; }, { 'aria-label': `${nameOf(l)} on the timeline` });
+  const id = l.id, level = levelField(id), small = phone.matches, c = lane((g, w, H) => paintClip(g, w, H, id), () => { const p = played(id); return `${renders}|${sel === id}|${tool}|${colourOf(id)}|${JSON.stringify([p.start, p.env, p.repeat, p.reverse, p.trim, isTape(p) ? [p.params, p.pitch, p.ai?.seconds, tapeNote(id)] : 0])}`; }, { 'aria-label': `${nameOf(l)} on the timeline` });
   const has = curvesOf(id).length, cv = small ? null : h('button', { className: `cv${has ? ' has' : ''}`, 'aria-label': `Curves of ${nameOf(l)}`, title: has ? 'Show or hide its curves' : 'Change a setting over time', 'aria-pressed': String(!!has && !!curvesShown.get(id)), onclick: (e) => { select(id); if (curvesOf(id).length) { curvesShown.set(id, !curvesShown.get(id)); refresh(); } else curveMenu(e.currentTarget, id); } }, icon('curve', 16));
   const name = nameButton(id, nameOf(l), small ? '' : METHODS[l.method].label), r = row('track live', small ? [name] : [name, ...flags(id, 14), h('div', { className: 'lv' }, fader(level), h('div', { className: 'lvt' }, readout(level), cv)), h('div', { className: 'meter up', 'data-lvl': id }, h('i'))], c);
   r.dataset.id = id; clipEvents(c, id); rightClick(r, id); if (!small) reorder(name, id);

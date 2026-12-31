@@ -1,6 +1,7 @@
 // A stand-in for the MOSS engine (audiocpp_server of audio.cpp 0.9.9), for tests and for trying the app without a graphics card.
 // It takes the same commands and answers in the same shapes, read from the engine's source, and makes a tone instead of running a model.
-// FAKE_MOSS_STEP_MS: how long one step takes (2). FAKE_MOSS_LOAD_MS: how long the model takes to load at the first sound (30).
+// The word 'three' in a prompt makes three sounds with pauses, 'late' starts with silence, 'slow' takes 20 times as long,
+// 'out of memory' fails like a full graphics card and 'crash' ends the engine. FAKE_MOSS_STEP_MS: how long one step takes (2). FAKE_MOSS_LOAD_MS: how long the model takes to load at the first sound (30).
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -35,7 +36,8 @@ createServer(async (req, res) => {
   try {
     if (!loaded) { await wait(LOAD); loaded = true; } if (/out of memory/i.test(r.text)) return wrong(res, 500, 'CUDA error: out of memory', 'server_error'); if (/crash/i.test(r.text)) process.exit(3);
     log('moss_soundeffect.text.total_ms', 12.5); const s0 = Date.now(); await wait(steps * STEP * (guidance === 1 ? 0.5 : 1) * (/slow/i.test(r.text) ? 20 : 1)); log('moss_soundeffect.dit.sample_ms', Date.now() - s0);
-    const sr = 48000, n = Math.round(seconds * sr), hz = 180 + (seed % 900), left = Float32Array.from({ length: n }, (_, i) => 0.7 * Math.exp((-3 * i) / n) * Math.sin((2 * Math.PI * hz * i) / sr) * Math.min(1, i / 200));
+    const sr = 48000, n = Math.round(seconds * sr), hz = 180 + (seed % 900), hits = /three/i.test(r.text) ? 3 : 1, late = /late/i.test(r.text) ? Math.round(n * 0.2) : 0, each = Math.floor((n - late) / hits), ring = Math.round(each * (hits > 1 ? 0.45 : 1)); // 'three' in the prompt makes three sounds with pauses, 'late' starts with silence
+    const left = Float32Array.from({ length: n }, (_, i) => { const j = (i - late) % each; return i < late || j >= ring ? 0 : 0.7 * Math.exp((-3 * j) / ring) * Math.sin((2 * Math.PI * hz * j) / sr) * Math.min(1, j / 200); });
     log('session.wall_ms', Date.now() - t0); return send(res, 200, { audio: Buffer.from(encodeWav({ left, sampleRate: sr }, { mono: true })).toString('base64'), sample_rate: sr, channels: 1, timing: { wall_ms: Date.now() - t0, audio_duration_ms: seconds * 1000 } });
   } finally { busy = false; }
 }).listen(config.port, config.host || '127.0.0.1', () => { process.stdout.write(`audiocpp_server listening on http://${config.host || '127.0.0.1'}:${config.port}\n`); });

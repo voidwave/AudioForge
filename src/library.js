@@ -25,6 +25,9 @@ const KEEP = 40, SITTING = 120000; // versions of each sound, and how long edits
 
 // Recordings, such as the sounds MOSS makes: WAV files in .audioforge/media, each named by its content. A layer plays one by that name.
 const MEDIA = /^[a-f0-9]{16,64}$/, SHELF = /^[a-z0-9]{6,40}$/, ASIDE = 7 * 864e5, folders = new Set();
+const TRY = { id: 'string', at: 'number', seconds: 'number', prompt: 'string', negative: 'string', steps: 'number', guidance: 'number', shift: 'number', seed: 'number', suffix: 'boolean', took: 'number', engine: 'string', model: 'string' };
+/** What is kept about a try: only these, so nothing else gets into the folder through the page. */
+const tidyTry = (e) => Object.fromEntries(Object.entries(TRY).filter(([k, t]) => typeof e?.[k] === t && (t !== 'number' || Number.isFinite(e[k]))).map(([k, t]) => [k, t === 'string' ? e[k].slice(0, 2000) : e[k]]));
 const spots = (dir, id) => [join(dir, '.audioforge', 'media', `${id}.wav`), join(dir, '.audioforge', 'media', 'aside', `${id}.wav`)];
 /** Lets the recipes of this folder find their recordings when they are rendered. */
 export function recordingsIn(dir) { dir = resolve(dir); folders.delete(dir); folders.add(dir); return dir; }
@@ -105,7 +108,10 @@ export function openLibrary(dir) {
     /** The tries of one layer, oldest first: [{ id, at, seconds, prompt, ... }]. id names the recording. */
     tries(s) { const all = json(shelf(s), {})?.tries; return Array.isArray(all) ? all.filter((t) => MEDIA.test(t?.id || '')) : []; },
     /** Puts a recording among the tries of a layer, with how it was made. */
-    addTry(s, entry) { if (!lib.media.has(entry?.id)) throw oops(400, 'That recording is not in the folder of sounds.'); const all = [...lib.tries(s).filter((t) => t.id !== entry.id), { ...entry, at: entry.at || Date.now() }]; put(shelf(s), JSON.stringify({ tries: all })); return all; },
+    addTry(s, entry) {
+      const f = shelf(s), e = tidyTry(entry); if (!lib.media.has(e.id)) throw oops(400, 'That recording is not in the folder of sounds.'); back(e.id); // a try that was deleted comes back with its recording
+      const all = [...lib.tries(s).filter((t) => t.id !== e.id), { ...e, at: e.at > 0 ? e.at : Date.now() }].sort((x, y) => (x.at || 0) - (y.at || 0)); put(f, JSON.stringify({ tries: all })); return all;
+    },
     /** Takes a try away. Its recording is set aside, unless a sound still plays it, and erased a week later if nothing asked for it again. */
     removeTry(s, id) {
       const all = lib.tries(s), rest = all.filter((t) => t.id !== id); if (rest.length === all.length) throw oops(404, 'There is no such try.'); put(shelf(s), JSON.stringify({ tries: rest }));
