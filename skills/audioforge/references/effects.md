@@ -221,3 +221,18 @@ The final sound. "effects" is a list like the one of a layer.
 - duration: 0 to 60 s. Default 0. 0 finds the length automatically.
 - loop: true | false. Default false. Blends the end into the start. Needs a length above 0.
 - crossfade: 0.01 to 5 s. Default 0.3. How long the blend takes.
+
+## ai
+
+What a layer with the method "recording" was asked for: the prompt for the AI model MOSS and its settings. The app makes the sound from it, on the person's PC.
+
+- prompt: text, up to 2000 characters. Default none. What makes the sound, how and where. In English or Chinese.
+- negative: text, up to 2000 characters. Default none. What should not be heard, such as music or voices.
+- seconds: 0.1 to 30 s. Default 5. How long the sound is.
+- steps: 1 to 200. Default 100. How many passes the model makes. More take longer and sound cleaner: 25 is a draft, 50 is good, 100 is best.
+- guidance: 1 to 12. Default 4. Higher keeps closer to the prompt, lower is freer. 1 ignores the negative prompt and is twice as fast.
+- shift: 0.1 to 12. Default 5. Where the model spends its passes. Higher works more on the overall shape, lower on fine detail.
+- seed: 0 to 2147483647. Default 0. The same seed, prompt and settings give the same sound again. 0 takes a new one each time.
+- tries: 1 to 8. Default 2. How many versions are made each time, to choose from.
+- suffix: true | false. Default true. Adds the length to the prompt, which the model was trained with.
+- shelf: text, up to 40 characters. Default none. Where the tries of this layer are kept. The app sets it.

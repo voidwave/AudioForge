@@ -69,8 +69,14 @@ function explain(e, tail = '') {
   if (/ECONNRESET|ECONNREFUSED|socket hang up|EPIPE|aborted/i.test(t)) return 'MOSS stopped before the sound was ready.';
   return t || 'Something went wrong.';
 }
-const fetchProblem = (e) => (e?.code === 'ESUM' || e?.code === 'ECUT' || e?.code === 'EZIP' || e?.code === 'EHTTP' ? e.message : e?.code === 'ENOSPC' ? 'The drive is full. Free some room, or pick another folder in AI settings.' : `The download stopped: ${`${e?.cause?.message || e?.message || e}`.replace(/\.$/, '')}. Check the connection and continue.`);
+const fetchProblem = (e) => (e?.code === 'ESUM' || e?.code === 'ECUT' || e?.code === 'EZIP' || e?.code === 'EHTTP' ? e.message : e?.code === 'ENOSPC' ? 'The drive is full. Free some room, or pick another folder in AI settings.' : ['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY'].includes(e?.code) ? 'A file of MOSS could not be put in place, because another program holds it. That is often a virus scanner. Try again in a moment.' : `The download stopped: ${`${e?.cause?.message || e?.message || e}`.replace(/\.$/, '')}. Check the connection and continue.`);
 
+const OURS = ['engine', 'models', 'downloads', 'engine.json', 'engine.log'];
+/** Takes the engine and the model off the drive, and their folder if nothing else is in it. For the uninstaller. */
+export function forgetAi(home = aiHome()) {
+  if (!home || !fs.existsSync(home)) return; for (const n of [...OURS, 'moss.json']) fs.rmSync(join(home, n), { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+  try { fs.rmdirSync(home); } catch { /* something else is in it, which is not ours to delete */ }
+}
 /** What the surroundings ask for: AUDIOFORGE_AI_SERVER is the address of an audio.cpp server to use as it is, AUDIOFORGE_AI_CATALOG a file to read instead of CATALOG (for trying things out). */
 export const aiOptions = () => ({ server: process.env.AUDIOFORGE_AI_SERVER || '', ...(process.env.AUDIOFORGE_AI_CATALOG && { catalog: JSON.parse(fs.readFileSync(process.env.AUDIOFORGE_AI_CATALOG, 'utf8')) }) });
 
@@ -108,8 +114,8 @@ export function createAi(lib, opt = {}) {
 
   // ---------- fetching
   const hashFile = async (file, hash, signal) => { for await (const c of fs.createReadStream(file, { highWaterMark: 1 << 20 })) { if (signal.aborted) throw oops('ABORT', 'Stopped.'); hash.update(c); } };
-  const nap = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(done, ms); function done() { signal.removeEventListener('abort', stop); ok(); } function stop() { clearTimeout(t); no(oops('ABORT', 'Stopped.')); } signal.addEventListener('abort', stop, { once: true }); });
-  const move = (a, b) => { for (let i = 1; ; i++) try { fs.renameSync(a, b); return; } catch (e) { if (i > 8) throw e; const t = Date.now() + i * 40; while (Date.now() < t); } }; // a virus scanner may hold it for a moment
+  const nap = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(done, ms); function done() { signal?.removeEventListener('abort', stop); ok(); } function stop() { clearTimeout(t); no(oops('ABORT', 'Stopped.')); } signal?.addEventListener('abort', stop, { once: true }); });
+  const move = async (a, b) => { for (let i = 1; ; i++) try { fs.renameSync(a, b); return; } catch (e) { if (i > 30 || !['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e; await nap(60 * i); } }; // a virus scanner may hold what was just written, for up to half a minute
   /** Fetches one file to `part`, going on where an earlier try left off, and checks it. progress(bytes so far), phase('check' or 'fetch'). */
   async function download(f, part, progress, phase, signal) {
     fs.mkdirSync(dirname(part), { recursive: true });
@@ -118,7 +124,7 @@ export function createAi(lib, opt = {}) {
       try {
         if (have) { phase('check'); await hashFile(part, hash, signal); } progress(have);
         if (have < f.size) {
-          phase('fetch'); const res = await doFetch(f.url, { headers: have ? { range: `bytes=${have}-` } : {}, redirect: 'follow', signal });
+          phase('fetch'); const res = await doFetch(f.url, { headers: have ? { range: `bytes=${have}-` } : {}, redirect: 'follow', cache: 'no-store', signal }); // no-store: a browser's cache must not keep a second copy of 4 GB
           if (res.status === 200 && have) { have = 0; hash = createHash('sha256'); } else if (res.status !== 200 && res.status !== 206) { try { await res.body?.cancel(); } catch { /* it is closed */ } throw oops('EHTTP', `The download server answered ${res.status}.`, { status: res.status }); }
           const out = fs.createWriteStream(part, { flags: have ? 'a' : 'w' }); let failed = null; out.on('error', (e) => { failed = e; });
           try { for await (const chunk of res.body) { if (failed) throw failed; hash.update(chunk); have += chunk.length; progress(have); if (have > f.size) throw oops('ECUT', 'More arrived than the file should have.'); if (!out.write(chunk)) await once(out, 'drain'); } } finally { await new Promise((r) => { out.end(r); }); } if (failed) throw failed;
@@ -134,18 +140,18 @@ export function createAi(lib, opt = {}) {
     }
   }
   /** Once every pack of an engine is unpacked, it becomes the engine. */
-  function settle(k) {
+  async function settle(k) {
     const part = `${P.engine(k)}.part`, e = catalog.engines[k]; if (hasEngine(k) || !e.files.every((f) => fs.existsSync(join(part, `${f.name}.ok`)))) return;
     if (!e.run && !fs.existsSync(join(part, 'audiocpp_server.exe'))) throw oops('EZIP', 'The engine is not in what was fetched.');
-    fs.writeFileSync(join(part, 'ok.json'), JSON.stringify({ engine: k, version: catalog.version, at: Date.now() })); fs.rmSync(P.engine(k), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); move(part, P.engine(k));
+    fs.writeFileSync(join(part, 'ok.json'), JSON.stringify({ engine: k, version: catalog.version, at: Date.now() })); fs.rmSync(P.engine(k), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); await move(part, P.engine(k));
   }
   async function runSetup(s) {
     try {
       await look(); const k = engineKey(), m = modelKey(), list = todo(k, m); s.total = list.reduce((n, f) => n + f.size, 0); const got = Object.fromEntries(list.map((f) => [f.name, Math.min(f.size, sizeOf(P.part(f)))]));
-      const tell = () => { s.done = Object.values(got).reduce((a, b) => a + b, 0); const now = Date.now(); if (now - s.t > 1000) { const r = (s.done - s.b) / ((now - s.t) / 1000); s.rate = s.rate ? 0.6 * s.rate + 0.4 * r : r; s.t = now; s.b = s.done; } }; tell(); s.b = s.done; settle(k);
+      const tell = () => { s.done = Object.values(got).reduce((a, b) => a + b, 0); const now = Date.now(); if (now - s.t > 1000) { const r = (s.done - s.b) / ((now - s.t) / 1000); s.rate = s.rate ? 0.6 * s.rate + 0.4 * r : r; s.t = now; s.b = s.done; } }; tell(); s.b = s.done; await settle(k);
       for (const f of list) {
         s.file = f.kind; await download(f, P.part(f), (n) => { got[f.name] = n; tell(); }, (p) => { if (s.phase !== p) { s.phase = p; s.t = Date.now(); s.b = s.done; s.rate = 0; } }, s.stop.signal);
-        if (f.kind === 'engine') { s.phase = 'unpack'; await unzip(P.part(f), `${P.engine(k)}.part`, { keep: (n) => n !== 'tools' && !n.startsWith('tools/'), signal: s.stop.signal }); fs.writeFileSync(join(`${P.engine(k)}.part`, `${f.name}.ok`), ''); fs.rmSync(P.part(f), { force: true }); settle(k); } else { fs.mkdirSync(dirname(P.model(m)), { recursive: true }); move(P.part(f), P.model(m)); fs.writeFileSync(`${P.model(m)}.ok`, f.sha256); }
+        if (f.kind === 'engine') { s.phase = 'unpack'; await unzip(P.part(f), `${P.engine(k)}.part`, { keep: (n) => n !== 'tools' && !n.startsWith('tools/'), signal: s.stop.signal }); fs.writeFileSync(join(`${P.engine(k)}.part`, `${f.name}.ok`), ''); fs.rmSync(P.part(f), { force: true }); await settle(k); } else { fs.mkdirSync(dirname(P.model(m)), { recursive: true }); await move(P.part(f), P.model(m)); fs.writeFileSync(`${P.model(m)}.ok`, f.sha256); }
       }
       s.phase = 'check'; delete devices[k]; await listDevices(k); if (setup === s) setup = null;
     } catch (e) { s.paused = true; s.rate = 0; if (!s.stop.signal.aborted) s.error = fetchProblem(e); }
@@ -254,7 +260,7 @@ export function createAi(lib, opt = {}) {
     /** Closes the engine, which gives the memory of the graphics card back. It starts again by itself for the next sound. */
     async free() { if (job) throw oops(409, 'MOSS is making a sound. Stop it first.'); await stopEngine(); return {}; },
     /** Takes the engine, the model and what was fetched off this computer. Sounds that were made stay. */
-    async remove() { await ai.pause(); await ai.stop(); await stopEngine(); setup = null; devices = {}; for (const n of ['engine', 'models', 'downloads', 'engine.json', 'engine.log']) fs.rmSync(join(home, n), { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); return {}; },
+    async remove() { await ai.pause(); await ai.stop(); await stopEngine(); setup = null; devices = {}; for (const n of OURS) fs.rmSync(join(home, n), { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); return {}; },
     /** Uses another folder for engine and model. What is in the old one stays there. */
     async move(dir) { if (job || (setup && !setup.paused)) throw oops(409, 'Wait until MOSS has finished what it is doing.'); await stopEngine(); home = dir; setup = null; devices = {}; conf = { ...conf, ...read() }; await listDevices(); return {}; },
     /** Ends everything that runs, for when the app closes. */

@@ -36,27 +36,15 @@ test('the tries of a layer are kept on its shelf, and a recording goes only when
 
 // ---------- fetching and unpacking
 import { createHash } from 'node:crypto';
-import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { deflateRawSync } from 'node:zlib';
 import { createAi, pickEngine } from '../src/ai.js';
 import { editorApi } from '../src/api.js';
 import { crc32, unzip, zipList } from '../src/unzip.js';
+import { catalogOf, MODEL, PACKS, site, zipOf } from './stand-in.js';
 
 const tmp = (name = 'af-ai-') => mkdtempSync(join(tmpdir(), name)), sha = (b) => createHash('sha256').update(b).digest('hex'), sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (what, test, ms = 20000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(15)) { const x = await test(); if (x) return x; } throw new Error(`Waited too long for ${what}.`); };
 /** A zip file of [name, bytes, { store, crc }]. A name that ends in / is a folder. */
-function zipOf(entries) {
-  const parts = [], list = []; let at = 0;
-  for (const [name, data, o = {}] of entries) {
-    const n = Buffer.from(name), raw = Buffer.from(data ?? ""), body = o.store || !raw.length ? raw : deflateRawSync(raw), head = Buffer.alloc(30), c = Buffer.alloc(46);
-    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt16LE(body === raw ? 0 : 8, 8); head.writeUInt32LE(o.crc ?? crc32(raw), 14); head.writeUInt32LE(body.length, 18); head.writeUInt32LE(raw.length, 22); head.writeUInt16LE(n.length, 26);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); head.copy(c, 6, 4, 30); c.writeUInt32LE(at, 42); list.push(c, n); parts.push(head, n, body); at += 30 + n.length + body.length;
-  }
-  const dir = Buffer.concat(list), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16); return Buffer.concat([...parts, dir, end]);
-}
-
 test('zip files are unpacked whole, checked, and kept inside their folder', async () => {
   const dir = tmp(), z = join(dir, 'a.zip'), big = Buffer.alloc(700000); for (let i = 0; i < big.length; i++) big[i] = (i * 31 + (i >> 8)) & 255; let seen = 0;
   assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926); assert.equal(crc32(Buffer.from('6789'), crc32(Buffer.from('12345'))), 0xcbf43926);
@@ -70,27 +58,7 @@ test('zip files are unpacked whole, checked, and kept inside their folder', asyn
 });
 
 // ---------- the engine, with a stand-in
-const FAKE = fileURLToPath(new URL('./fake-moss.js', import.meta.url));
-/** Serves files like a download site: ranges, a redirect under /go/, and on request a line that drops or crawls. */
-async function site(files) {
-  const hits = [], s = createServer((req, res) => {
-    const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.slice(1)); hits.push(`${name} ${req.headers.range || ''}`.trim()); if (name.startsWith('go/')) { res.writeHead(302, { location: `/${name.slice(3)}` }); return res.end(); }
-    const data = files[name], m = /^bytes=(\d+)-$/.exec(req.headers.range || ''), from = m && !s.plain ? +m[1] : 0; if (!data) { res.writeHead(404); return res.end('no'); } if (from >= data.length) { res.writeHead(416); return res.end(); }
-    res.writeHead(from ? 206 : 200, { 'content-length': data.length - from, ...(from && { 'content-range': `bytes ${from}-${data.length - 1}/${data.length}` }) });
-    if (s.drop?.[name] > from) { const to = s.drop[name]; delete s.drop[name]; res.write(data.subarray(from, to), () => setTimeout(() => res.destroy(), 30)); return; }
-    if (s.crawl) { let at = from; const t = setInterval(() => { if (res.destroyed || at >= data.length) { clearInterval(t); if (!res.destroyed) res.end(); return; } res.write(data.subarray(at, at += 4096)); }, 4); return; }
-    res.end(data.subarray(from));
-  });
-  await new Promise((r) => { s.listen(0, '127.0.0.1', r); }); s.hits = hits; s.base = `http://127.0.0.1:${s.address().port}`; return s;
-}
-const MODEL = Buffer.alloc(400000); for (let i = 0; i < MODEL.length; i++) MODEL[i] = (i * 7 + (i >> 9)) & 255; MODEL.write('GGUF stand-in');
-const PACKS = { 'engine.zip': zipOf([['audiocpp_server.exe', 'MZ stand-in'], ['model_specs/', null], ['model_specs/moss_soundeffect.json', '{}'], ['tools/x.py', 'print()']]), 'runtime.zip': zipOf([['cudart64_12.dll', Buffer.alloc(90000, 3)]]), 'tiny.gguf': MODEL, 'broken.gguf': Buffer.from('broken model') };
-const catalogOf = (base, more = {}) => ({
-  version: '0.0.1', anywhere: true,
-  engines: { fake: { label: 'Stand-in card', note: 'for tests', backend: 'cuda', run: [process.execPath, FAKE], files: [{ name: 'engine.zip', url: `${base}/go/engine.zip`, size: PACKS['engine.zip'].length, sha256: sha(PACKS['engine.zip']), unpacked: 100 }, { name: 'runtime.zip', url: `${base}/runtime.zip`, size: PACKS['runtime.zip'].length, sha256: sha(PACKS['runtime.zip']), unpacked: 90000 }] }, slow: { label: 'Processor only', backend: 'cpu', run: [process.execPath, FAKE], files: [{ name: 'engine.zip', url: `${base}/engine.zip`, size: PACKS['engine.zip'].length, sha256: sha(PACKS['engine.zip']), unpacked: 100 }] } },
-  models: { tiny: { label: 'Tiny', file: 'tiny.gguf', url: `${base}/tiny.gguf`, size: MODEL.length, sha256: sha(MODEL), memory: 1 }, broken: { label: 'Broken', file: 'broken.gguf', url: `${base}/broken.gguf`, size: 12, sha256: sha(PACKS['broken.gguf']), memory: 64 } }, ...more,
-});
-const settled = (ai) => until('MOSS to finish', () => { const s = ai.state(); return !s.job && (!s.setup || s.setup.paused) && s; });
+const settled = (ai) => until('MOSS to finish', () => { const s = ai.state(); return !s.job && (!s.setup || s.setup.paused) && s; }, 60000); // Windows takes a second or two to say that nothing listens
 
 test('MOSS is fetched in pieces that are checked, goes on after a dropped line, and can be paused', async (t) => {
   const s = await site(PACKS), lib = fresh(), home = join(tmp(), 'AI ö'), ai = createAi(() => lib, { home, catalog: catalogOf(s.base), cards: [{ name: 'NVIDIA GeForce RTX 4070', memory: 12 * 2 ** 30 }], patience: 3 }); t.after(async () => { await ai.close(); s.close(); });
@@ -130,7 +98,7 @@ test('MOSS makes tries from a prompt, stops when asked, and says what went wrong
 test('the page reaches recordings, tries and MOSS through the app', async (t) => {
   const s = await site(PACKS), lib = fresh(), ai = createAi(() => lib, { home: tmp(), catalog: catalogOf(s.base), cards: [], patience: 1 }), page = editorApi(() => lib, { ai }), bare = editorApi(() => lib); t.after(async () => { await ai.close(); s.close(); });
   const go = async (method, url, body, api = page) => { const u = new URL(url, 'http://x'), r = await api({ method, path: u.pathname, query: u.searchParams, body: async () => (Buffer.isBuffer(body) ? body : Buffer.from(body === undefined ? '' : JSON.stringify(body))) }); return [r.status, r.type === 'application/json' ? JSON.parse(r.data) : r.data, r.type]; };
-  const state = async () => (await go('GET', '/api/ai'))[1], rest = () => until('MOSS to finish', async () => { const x = await state(); return !x.job && (!x.setup || x.setup.paused) && x; });
+  const state = async () => (await go('GET', '/api/ai'))[1], rest = () => until('MOSS to finish', async () => { const x = await state(); return !x.job && (!x.setup || x.setup.paused) && x; }, 60000);
   let [code, st] = await go('GET', '/api/ai', undefined, bare); assert.deepEqual([code, st.can], [200, false]); assert.match(st.why, /Windows PC/); for (const what of ['setup', 'generate', 'stop', 'free', 'remove', 'pause']) assert.equal((await go('POST', `/api/ai/${what}`, {}, bare))[0], 404, what);
   st = await state(); assert.deepEqual([st.can, st.ready, st.job, st.setup, st.settings.model], [true, false, null, null, 'tiny']); assert.deepEqual(await go('POST', '/api/ai/generate', { shelf: 'shelf1', prompt: 'a door' }), [409, { error: 'MOSS is not set up yet.' }, 'application/json']);
   assert.equal((await go('POST', '/api/ai/setup'))[0], 200); st = await rest(); assert.deepEqual([st.ready, st.setup], [true, null]); assert.equal((await go('POST', '/api/ai/generate', 'not json'))[0], 400); assert.equal((await go('POST', '/api/ai/generate', { shelf: '../x', prompt: 'a door' }))[0], 400);

@@ -143,3 +143,13 @@ Default env: {"attack":0,"hold":0.05,"decay":0.2}
 - retrigger: 0 to 1 s. Default 0. Restarts the pitch movement at this interval. 0 is off.
 - bits: 1 to 16. Default 8. Lower is crunchier.
 - rate: 1000 to 48000 Hz. Default 22050. Lower is grittier.
+
+## recording
+
+A sound that the AI model MOSS made from a prompt, in the app. It is cut, moved, pitched, repeated and given effects like any layer.
+
+Default env: {}
+
+- file: id of a recording. Default none. Which recording plays: its id in the folder of sounds. The app sets it. Empty is silent.
+- seconds: 0 to 60 s. Default 0. How long the recording is. The app sets it together with the file.
+- speed: 0.25 to 4 x. Default 1. How fast it plays. Faster is also higher and shorter, like a tape.
