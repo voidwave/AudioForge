@@ -27,6 +27,8 @@ function host(AF, post) {
       if (full) { out.stats = AF.analyze({ ...s, layers: [] }); out.feel = AF.measure(s); out.pic = paint(s); }
       return out;
     },
+    /** A recording that layers play, sent by the page before a recipe that uses it. */
+    media({ file, left, right, sampleRate }) { AF.media.put(file, { left, right: right || left, sampleRate }); return {}; }, // not `id`: that is the number of the job
     problems({ recipe }) { return { list: AF.findProblems(recipe) }; },
     async tune({ id, recipe, words, goals }) {
       const g = { ...AF.wordGoals(words || [], AF.measure(AF.render(recipe))), ...goals }; if (!Object.keys(g).length) return { recipe, closeness: 1, same: true };

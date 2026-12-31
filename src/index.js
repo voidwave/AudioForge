@@ -1,8 +1,9 @@
-export { render, envAt, envLength, hitsOf, pieceOf, fadeAt, seedOf, MAX_SECONDS } from './render.js';
+export { render, envAt, envLength, hitsOf, pieceOf, fadeAt, seedOf, spanOf, MAX_SECONDS } from './render.js';
+export { media } from './media.js';
 export { analyze, loudness, spectrogram, spectrumLine } from './analyze.js';
 export { encodeWav, decodeWav } from './wav.js';
 export { createRecipe, createLayer, createEffect, createPart, fillRecipe, compactRecipe, recipeToText, validateRecipe, mutateRecipe, envDefaults, FORMAT } from './recipe.js';
-export { METHODS, EFFECTS, ENV, REPEAT, TRIM, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES, isVisible } from './schema.js';
+export { METHODS, EFFECTS, ENV, REPEAT, TRIM, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES, AI, isVisible } from './schema.js';
 export { curveAt, isCurve, eqCoefs, lfo } from './dsp.js';
 export { applyPerform } from './perform.js';
 export { buildParts, rebuild, makeEvent, readRecipe, family, familyOf, resetPart, EVENT_PRESETS } from './events.js';

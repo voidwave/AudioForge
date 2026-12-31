@@ -31,11 +31,11 @@ export function wordGoals(words, now) {
 }
 
 function dials(r) { // everything the tuner may turn: first four that move all layers together, then every single number
-  const free = r.layers.filter((l) => !l.locked && !l.mute), all = (go) => ({ go: (x) => free.forEach((l) => go(l, x)) });
+  const free = r.layers.filter((l) => !l.locked && !l.mute && !METHODS[l.method].recorded), all = (go) => ({ go: (x) => free.forEach((l) => go(l, x)) });
   const loop = r.master.loop, time = (x) => { if (loop) return; const by = Math.pow(2, x * 0.6); free.forEach((l) => stretchTime(l, by)); if (r.master.duration > 0) r.master.duration = +clamp(r.master.duration * by, 0.02, 120).toFixed(3); };
   const out = free.length ? [{ go: time }, all((l, x) => pushTone(l, x * 0.8)), all((l, x) => { l.pitch = +clamp(l.pitch + x * 4, -36, 36).toFixed(2); }), all((l, x) => { l.env.attack = +clamp(Math.max(l.env.attack, 0.002) * Math.pow(2, x * 1.4), 0.001, 3).toPrecision(3); })] : [], add = (o, k, log, min, max, reach) => out.push({ o, k, log, min, max, reach });
   for (const l of r.layers) {
-    if (l.locked || l.mute) continue; add(l, 'gain', false, -40, 12, 6); if (Object.values(METHODS[l.method].params).some((d) => d.pitch)) add(l, 'pitch', false, -36, 36, 5);
+    if (l.locked || l.mute) continue; add(l, 'gain', false, -40, 12, 6); if (METHODS[l.method].recorded) continue; /* a recording only gets louder or quieter */ if (Object.values(METHODS[l.method].params).some((d) => d.pitch)) add(l, 'pitch', false, -36, 36, 5);
     if (!loop) { for (const k of ['attack', 'hold', 'decay']) add(l.env, k, true, k === 'attack' ? 0.0005 : 0.003, 20, 0.7); add(l.env, 'curve', false, 0, 12, 1.5); }
     for (const [k, d] of Object.entries(METHODS[l.method].params)) { if (d.type !== 'num' || ['freq', 'width', 'detune', 'position'].includes(k)) continue; if (k === 'cutoff' && l.params.filter === 'none') continue; const v = l.params[k]; if (d.log && d.min > 0) add(l.params, k, true, d.min, d.max, 0.7); else if (v !== 0) add(l.params, k, false, d.min, d.max, (d.max - d.min) * (d.max > 5 ? 0.06 : 0.18)); }
   }

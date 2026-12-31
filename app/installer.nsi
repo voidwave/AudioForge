@@ -39,7 +39,7 @@ VIAddVersionKey "LegalCopyright" ""
 !define MUI_FINISHPAGE_TEXT "When it opens, press Claude at the top right to let Claude make sounds in it."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Open AudioForge now"
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "This removes AudioForge from this PC. Your sounds and settings stay. The AudioForge extension in the Claude app can be removed there, under Settings, Extensions."
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "This removes AudioForge from this PC, and MOSS, the AI model for sounds, if it was set up. Your sounds and settings stay. The AudioForge extension in the Claude app can be removed there, under Settings, Extensions."
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -131,13 +131,15 @@ Section "Uninstall"
   ${GetOptions} $R1 "/UPDATE" $R2
   ${If} ${Errors}
     StrCpy $R3 0 ; it goes for good
+  ${Else}
+    StrCpy $R3 1 ; it makes room for a newer version, which keeps the shortcuts and MOSS
+  ${EndIf}
+  Call un.CloseApp
+  ${If} $R3 = 0 ; after the app has closed, so nothing holds the files of MOSS
     System::Call 'kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")'
     nsExec::Exec '"$INSTDIR\${EXE}" "$INSTDIR\resources\app\app\forget.js"'
     Pop $0
-  ${Else}
-    StrCpy $R3 1 ; it makes room for a newer version, which keeps the shortcuts
   ${EndIf}
-  Call un.CloseApp
 
   !include "${FILES}"
   ${If} ${FileExists} "$INSTDIR\${EXE}"

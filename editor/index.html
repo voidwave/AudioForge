@@ -105,7 +105,9 @@
 <div id="pop" role="dialog" tabindex="-1" hidden></div>
 <div id="tip" class="num" aria-hidden="true" hidden></div>
 <div id="msg" role="status" hidden></div>
-<dialog id="dNew"><div class="stack"><div class="row"><h2 class="gap">New sound</h2><button data-close>Close</button></div><h3>Start from an event</h3><div class="cards" id="presets"></div><h3>Start from one part</h3><div class="cards" id="kinds"></div><h3>Start from a bare layer</h3><div class="cards" id="bare"></div></div></dialog>
+<dialog id="dNew"><div class="stack"><div class="row"><h2 class="gap">New sound</h2><button data-close>Close</button></div>
+  <div id="newAi" class="stack" hidden><h3>Make it from a prompt</h3><textarea id="newPrompt" class="prompt" maxlength="2000" aria-label="Prompt" placeholder="Prompt: what makes the sound, how and where.&#10;Such as: a heavy wooden door slams shut in a stone hall"></textarea><div class="row"><select id="newIdeas" aria-label="Examples of prompts"></select><span class="hint gap">The AI model MOSS makes it on this PC.</span><button id="newGo" class="main">Generate</button></div></div>
+  <h3>Start from an event</h3><div class="cards" id="presets"></div><h3>Start from one part</h3><div class="cards" id="kinds"></div><h3>Start from a bare layer</h3><div class="cards" id="bare"></div></div></dialog>
 <dialog id="dMenu"><form class="stack"><div class="row"><h2 class="gap">This sound</h2><button type="button" data-close>Close</button></div>
   <label>Name <span class="row"><input type="text" id="nName" maxlength="80" class="gap"><button id="rename">Rename</button></span></label><p id="nErr" class="bad" hidden></p>
   <div class="row"><button type="button" id="save" class="main">Save</button><button type="button" id="dup">Duplicate</button><button type="button" id="revert">Discard my changes</button><button type="button" id="del">Delete</button></div>
@@ -119,6 +121,7 @@
   <details id="cSetup"><summary></summary><div id="cWays"></div></details>
   <div id="cIdeas"><h3></h3><div id="cAsk"></div></div>
   <p class="hint">Claude works in the same folder as this app. New sounds show up here, changes can be undone, and layers you lock stay as they are. <span id="cVersion"></span></p></div></dialog>
+<dialog id="dAi"><div class="stack"><div class="row"><h2 class="gap" tabindex="-1" autofocus>AI sounds</h2><button data-close>Close</button></div><div id="aiBody" class="stack"></div></div></dialog>
 <script id="engine">
 /*ENGINE*/
 </script>

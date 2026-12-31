@@ -1,8 +1,9 @@
 // Every method, effect and setting is described here once. The engine, the validator,
 // the editor's controls and `audioforge methods` all read this file.
 //
-// Fields: type num|int|enum|bool|list, min/max/def, log (slider is logarithmic),
-// auto (accepts a curve over time), pitch (moves with the layer's pitch), when (only shown/used if).
+// Fields: type num|int|enum|bool|list|media|text, min/max/def, log (slider is logarithmic),
+// auto (accepts a curve over time), pitch (moves with the layer's pitch), when (only shown/used if),
+// fixed (a fact about the layer that no control, random change or search may turn).
 
 const num = (label, unit, min, max, def, help, o = {}) => ({ type: 'num', label, unit, min, max, def, help, ...o });
 const int = (label, min, max, def, help, o = {}) => ({ type: 'int', label, unit: '', min, max, def, help, ...o });
@@ -156,6 +157,32 @@ export const METHODS = {
       rate: num('Sample rate', 'Hz', 1000, 48000, 22050, 'Lower is grittier.', L),
     },
   },
+  // Not worked out from numbers: it plays a recording, which MOSS made from a prompt. recorded: it has no envelope, and its cut
+  // (trim.from and trim.to) is in seconds of the recording itself, so the same piece plays at any speed and in every hit.
+  recording: {
+    label: 'AI sound', family: 'Recording', recorded: true,
+    help: 'A sound that the AI model MOSS made from a prompt, in the app. It is cut, moved, pitched, repeated and given effects like any layer.',
+    env: {},
+    params: {
+      file: { type: 'media', label: 'Recording', def: '', fixed: true, help: 'Which recording plays: its id in the folder of sounds. The app sets it. Empty is silent.' },
+      seconds: num('Recorded length', 's', 0, 60, 0, 'How long the recording is. The app sets it together with the file.', { fixed: true }),
+      speed: num('Speed', 'x', 0.25, 4, 1, 'How fast it plays. Faster is also higher and shorter, like a tape.', L),
+    },
+  },
+};
+
+// What an AI sound was asked for: the prompt box and its settings. A layer keeps them under "ai".
+export const AI = {
+  prompt: { type: 'text', label: 'Prompt', max: 2000, def: '', help: 'What makes the sound, how and where. In English or Chinese.' },
+  negative: { type: 'text', label: 'Negative prompt', max: 2000, def: '', help: 'What should not be heard, such as music or voices.' },
+  seconds: num('Length', 's', 0.1, 30, 5, 'How long the sound is.', L),
+  steps: int('Steps', 1, 200, 100, 'How many passes the model makes. More take longer and sound cleaner: 25 is a draft, 50 is good, 100 is best.'),
+  guidance: num('Follow the prompt', '', 1, 12, 4, 'Higher keeps closer to the prompt, lower is freer. 1 ignores the negative prompt and is twice as fast.'),
+  shift: num('Schedule shift', '', 0.1, 12, 5, 'Where the model spends its passes. Higher works more on the overall shape, lower on fine detail.'),
+  seed: int('Seed', 0, 2147483647, 0, 'The same seed, prompt and settings give the same sound again. 0 takes a new one each time.'),
+  tries: int('Tries', 1, 8, 2, 'How many versions are made each time, to choose from.'),
+  suffix: { type: 'bool', label: 'Tell the model the length', def: true, help: 'Adds the length to the prompt, which the model was trained with.' },
+  shelf: { type: 'text', label: 'Shelf', max: 40, def: '', fixed: true, help: 'Where the tries of this layer are kept. The app sets it.' },
 };
 
 const mix = (def = 1) => num('Mix', '', 0, 1, def, 'Dry to fully processed.', A);

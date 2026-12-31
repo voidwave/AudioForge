@@ -16,8 +16,9 @@ AudioForge builds sound effects from code. A sound is a recipe: a few layers, ea
 - **Repairs**: finds harshness, mud, clicks, cut ends, late starts, layers nobody hears, and fixes most of them.
 - **Families**: the same event in wood, metal, stone, glass, or a footstep on eleven surfaces.
 - **Export** to WAV: 16, 24 or 32 bit, mono or stereo, random takes, separate layers, seamless loops with loop points.
+- **AI sounds, made by the person.** In the app on a Windows PC, the person can type a prompt, and the AI model MOSS makes the sound on that PC. It arrives as a layer with the method `recording`, which is cut, moved, pitched and given effects like any other. You can't make one: the tools build sounds from code. When a sound needs something code can't do well (an animal, a crowd, a real engine), say so, and suggest they add an AI sound layer for it in the app.
 
-It does not do speech, singing or music, does not use recordings, and does not play inside a game engine: the game plays the WAV files.
+It does not do speech, singing or music, and does not play inside a game engine: the game plays the WAV files.
 
 ## The way of working
 
@@ -38,6 +39,7 @@ Without the AudioForge tools (on a phone, for example), write the recipe as JSON
 - Keep names of sounds short and lower case, like `crypt_door`. Add a one-line `description`.
 - Leave sounds alone that you were not asked about. Every change is kept as an earlier version, so `organize_sound` can go back.
 - When the person gives no direction, lean toward their taste (`list_sounds` shows it).
+- A layer with the method `recording` is an AI sound the person made in the app. Leave its `params.file`, `params.seconds` and `ai` as they are, and never write such a layer yourself: its recording exists only in their folder. Everything else about it is yours to change like any layer: `start`, `gain`, `pitch`, `params.speed`, `trim`, `repeat`, effects.
 
 ## Which block for what
 

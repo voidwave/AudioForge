@@ -1,9 +1,10 @@
 // AudioForge as a desktop app: one window around the same editor, with the sounds in a folder of the person's choice.
 // The page talks to this process through src/api.js, as it does with the server, and no port is opened.
-import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, net, protocol, screen, session, shell } from 'electron';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aiOptions, createAi } from '../src/ai.js';
 import { editorApi } from '../src/api.js';
 import { openLibrary, put } from '../src/library.js';
 import { listen } from '../src/link.js';
@@ -19,14 +20,15 @@ for (const s of ['disable-component-update', 'disable-background-networking', 'n
 app.on('session-created', (s) => { s.setSpellCheckerEnabled(false); s.setSpellCheckerDictionaryDownloadURL(`${HOME}none/`); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
-let settings = readSettings(), win = null, lib = null, firstRun = !settings.started, ready, isReady;
+let settings = readSettings(), win = null, lib = null, ai = null, firstRun = !settings.started, ready, isReady;
 const keep = (more) => { settings = { ...settings, ...more }; try { put(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { console.error(`Settings not saved: ${e.message}`); } };
 const awaitPage = () => { ready = new Promise((ok) => { isReady = ok; }); }; awaitPage();
-const exportsFolder = () => settings.exports || join(lib.dir, 'wav');
+const exportsFolder = () => settings.exports || join(lib.dir, 'wav'), AI_FOLDER = 'AudioForge AI';
 
 /** Opens the folder with the sounds. The very first time it gets the examples. */
 function openFolder() {
   const dir = soundFolder(settings); try { mkdirSync(dir, { recursive: true }); } catch (e) { console.error(e.message); } lib = openLibrary(dir);
+  try { lib.tidy(); } catch (e) { console.error(e.message); } // recordings that were set aside a week ago go now
   if (firstRun && !lib.list().length) for (const f of readdirSync(join(root, 'examples')).filter((x) => x.endsWith('.json'))) try { lib.write(f.slice(0, -5), readFileSync(join(root, 'examples', f), 'utf8'), { base: '', by: 'AudioForge', what: 'as it came with the app' }); } catch (e) { console.error(`${f}: ${e.message}`); }
 }
 /** Passes something on to the page and gives its answer. */
@@ -45,6 +47,13 @@ const actions = {
   async chooseFolder() { const dir = await pick('Folder for your sounds', lib.dir); if (!dir || resolve(dir) === lib.dir) return {}; keep({ folder: dir }); awaitPage(); openFolder(); return { folder: lib.dir }; },
   async chooseExports() { const dir = await pick('Folder for WAV files', exportsFolder()); if (!dir) return {}; keep({ exports: dir }); return { exports: dir }; },
   showExports() { const dir = exportsFolder(); mkdirSync(dir, { recursive: true }); shell.openPath(dir); return {}; },
+  // MOSS, the AI model for sounds: its engine and model are large, so the person can keep them on another drive
+  showAi() { mkdirSync(ai.home, { recursive: true }); shell.openPath(ai.home); return {}; },
+  async chooseAi() {
+    const dir = await pick('Folder for MOSS, the AI model (about 5 GB)', ai.home); if (!dir) return {};
+    const home = basename(dir) === AI_FOLDER || existsSync(join(dir, 'moss.json')) ? dir : join(dir, AI_FOLDER); if (resolve(home) === resolve(ai.home)) return {}; // always a folder of its own, because removing MOSS empties it
+    mkdirSync(home, { recursive: true }); await ai.move(home); keep({ ai: { ...settings.ai, folder: home } }); return { folder: home };
+  },
 };
 
 function openWindow() {
@@ -73,20 +82,30 @@ function openWindow() {
   win.loadURL(HOME);
 }
 
+/** What Claude's tools may ask of MOSS: how it is, to make tries from a prompt, and to stop. Setting it up is the person's own step, in the window. Only a trial with a stand-in for MOSS may start that from here. */
+async function aiAsk(m) {
+  try {
+    if (m.what === 'generate') return ai.generate(m.q || {}); if (m.what === 'stop') return await ai.stop(); if (m.what === 'setup') return process.env.AUDIOFORGE_AI_CATALOG ? ai.setup() : { error: 'MOSS is set up in the app, by the person.' };
+    const s = ai.state(); return { can: s.can, why: s.why, ready: s.ready, running: s.running, job: s.job, last: s.last, setup: s.setup && { paused: s.setup.paused, error: s.setup.error }, need: s.need.bytes, card: s.card, perStep: s.perStep, guess: s.guess, loads: s.loads, tail: s.tail };
+  } catch (e) { return { error: e.message }; }
+}
 /** Claude's tools call here when they changed something or want something shown. */
 function answerTools() {
   listen(async (m) => {
     const who = typeof m.who === 'string' && m.who ? m.who.slice(0, 40) : 'Claude', message = { ...m, who }; if (m.do === 'hello' || Date.now() - (settings.seen?.at || 0) > 60000) { keep({ seen: { who, at: Date.now() } }); if (m.do !== 'hello') await page({ do: 'hello', who }); }
-    if (m.do === 'open') front(); return page(message);
+    if (m.do === 'ai') return aiAsk(m); if (m.do === 'open') front(); return page(message);
   }, (e) => console.error(`Claude's tools can't reach this window: ${e.message}`));
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', front); app.on('window-all-closed', () => app.quit()); Menu.setApplicationMenu(null);
+  let closed = false; app.on('will-quit', (e) => { if (closed || !ai) return; e.preventDefault(); closed = true; Promise.race([ai.close().catch(() => {}), wait(8000)]).then(() => app.quit()); }); // MOSS gives its memory back before the app is gone
   app.whenReady().then(() => {
     openFolder(); keep({ started: true, app: { exe: process.execPath, args: app.isPackaged ? [] : [root], root, version } });
-    const answer = editorApi(() => lib, { app: actions, exports: () => settings.exports });
+    // MOSS is fetched the way a browser would do it, so a proxy or a company's own certificates work as they do there
+    ai = createAi(() => lib, { ...aiOptions(), home: process.env.AUDIOFORGE_AI ? undefined : settings.ai?.folder, fetch: (url, o) => net.fetch(url, o) });
+    const answer = editorApi(() => lib, { app: actions, exports: () => settings.exports, ai });
     protocol.handle('app', async (req) => {
       const url = new URL(req.url); if (url.host !== 'audioforge') return new Response('', { status: 404 });
       const { status, type, data, policy } = await answer({ method: req.method, path: url.pathname, query: url.searchParams, body: async () => Buffer.from(await req.arrayBuffer()) });

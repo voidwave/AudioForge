@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => readFileSync(root + f, 'utf8');
-const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'methods', 'effects', 'recipe', 'space', 'perform', 'render', 'events', 'tune', 'problems'];
+const ORDER = ['schema', 'dsp', 'analyze', 'wav', 'media', 'methods', 'effects', 'recipe', 'space', 'perform', 'render', 'events', 'tune', 'problems'];
 
 export function bundleEngine() {
   const body = ORDER.map((m) => `// --- ${m}\n{ // module\n` + 'MODULE' + `\n}\n`).map((wrap, i) => {
@@ -18,7 +18,7 @@ export function examples() {
   return Object.fromEntries(readdirSync(`${root}examples`).filter((f) => f.endsWith('.json')).sort().map((f) => [f.slice(0, -5), JSON.parse(read(`examples/${f}`))]));
 }
 // The editor's scripts share one scope and run in this order.
-const EDITOR = ['base', 'engine', 'state', 'player', 'controls', 'graphs', 'timeline', 'devices', 'steps', 'files', 'app', 'main'];
+const EDITOR = ['base', 'engine', 'state', 'player', 'controls', 'graphs', 'timeline', 'devices', 'ai', 'steps', 'files', 'app', 'main'];
 // The page alone gets its fonts from Google. With a server or the app behind it they come from editor/fonts, so it works offline.
 const FONTS = [['Barlow', 400], ['Barlow', 500], ['Barlow', 600], ['Barlow Semi Condensed', 500], ['Barlow Semi Condensed', 600]].map(([f, w]) => `@font-face{font-family:"${f}";font-weight:${w};font-display:swap;src:url(/fonts/${f.toLowerCase().replace(/ /g, '-')}-${w}.woff2) format("woff2")}`).join('\n');
 export const font = (name) => readFileSync(`${root}editor/fonts/${name}`);

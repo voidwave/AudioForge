@@ -1,4 +1,4 @@
-import { METHODS, EFFECTS, ENV, REPEAT, TRIM, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES } from './schema.js';
+import { METHODS, EFFECTS, ENV, REPEAT, TRIM, LAYER, MOD, VARIATION, MASTER, PERFORM, SPACE, PARTS, CURVES, AI } from './schema.js';
 import { isCurve, clamp, makeRng } from './dsp.js';
 
 export const FORMAT = 'audioforge/1';
@@ -7,7 +7,7 @@ const defaults = (defs) => Object.fromEntries(Object.entries(defs).map(([k, d]) 
 
 export const envDefaults = (method) => ({ ...defaults(ENV), ...METHODS[method].env });
 export function createLayer(method, id) {
-  return { id, name: METHODS[method].label, method, ...defaults(LAYER), params: defaults(METHODS[method].params), env: envDefaults(method), effects: [] };
+  return { id, name: METHODS[method].label, method, ...defaults(LAYER), params: defaults(METHODS[method].params), env: envDefaults(method), effects: [], ...(METHODS[method].recorded && { ai: defaults(AI) }) };
 }
 export const createEffect = (type) => ({ type, ...defaults(EFFECTS[type].params) });
 export const createPart = (kind, id = kind) => ({ id, kind, ...defaults(PARTS[kind].params) });
@@ -26,6 +26,7 @@ export function fillRecipe(r) {
     trim: { ...defaults(TRIM), ...l.trim },
     mods: (l.mods || []).map((m) => ({ ...defaults(MOD), ...m })),
     effects: (l.effects || []).map((e) => ({ ...createEffect(e.type), ...e })),
+    ...(l.ai && { ai: { ...defaults(AI), ...l.ai } }),
   }));
   o.master = { ...defaults(MASTER), ...o.master, effects: (o.master?.effects || []).map((e) => ({ ...createEffect(e.type), ...e })) };
   o.variation = { ...defaults(VARIATION), ...o.variation };
@@ -43,9 +44,9 @@ export function compactRecipe(r) {
   o.layers = o.layers.map((l) => {
     const out = strip(l, defaults(LAYER));
     // the chosen model or material always stays visible
-    const pd = defaults(METHODS[l.method].params), keep = ['wave', 'freq', 'color', 'material', 'model', 'source'];
+    const pd = defaults(METHODS[l.method].params), keep = ['wave', 'freq', 'color', 'material', 'model', 'source', 'file', 'seconds'];
     const params = Object.fromEntries(Object.entries(l.params || {}).filter(([k, v]) => keep.includes(k) || !same(v, pd[k])));
-    out.params = params; out.env = strip(l.env, envDefaults(l.method));
+    out.params = params; out.env = strip(l.env, envDefaults(l.method)); if (l.ai) out.ai = { prompt: l.ai.prompt ?? '', ...strip(l.ai, defaults(AI)) };
     if (l.repeat) out.repeat = strip(l.repeat, defaults(REPEAT));
     if (l.trim) out.trim = strip(l.trim, defaults(TRIM));
     out.effects = (l.effects || []).map((e) => ({ type: e.type, ...strip(Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'type')), defaults(EFFECTS[e.type].params)) }));
@@ -89,6 +90,8 @@ export function validateRecipe(r) {
     if (d.type === 'enum') { if (!d.options.includes(String(v))) err(path, `"${v}" is not an option.${near(v, d.options)}`); return; }
     if (d.type === 'bool') { if (typeof v !== 'boolean') err(path, 'must be true or false.'); return; }
     if (d.type === 'layer') { if (typeof v !== 'string') err(path, 'must be a layer id.'); return; }
+    if (d.type === 'media') { if (typeof v !== 'string' || !/^([a-f0-9]{16,64})?$/.test(v)) err(path, 'must be the id of a recording, or empty.'); return; }
+    if (d.type === 'text') { if (typeof v !== 'string') err(path, 'must be text.'); else if (v.length > d.max) err(path, `is longer than ${d.max} characters.`); return; }
     if (d.type === 'list') {
       if (!Array.isArray(v) || v.some((row) => !Array.isArray(row) || !row.length || row.length > 3 || row.some((x) => !isNum(x) || x < 0) || row[0] <= 0)) err(path, `must be rows of [${d.cols.join(', ')}] numbers.`);
       else if (v.length > 128) err(path, 'has more than 128 rows.');
@@ -128,7 +131,7 @@ export function validateRecipe(r) {
   if (!Array.isArray(r.layers)) { err('layers', 'must be a list.'); return { errors, warnings }; }
   if (!r.layers.length) warn('layers', 'no layers, the sound is silent.');
   if (r.layers.length > 64) err('layers', 'more than 64 layers.');
-  const ids = new Set(), own = ['id', 'name', 'method', 'params', 'env', 'repeat', 'trim', 'mods', 'effects', 'mute', 'solo', 'locked', 'reverse', 'notes', 'part'];
+  const ids = new Set(), own = ['id', 'name', 'method', 'params', 'env', 'repeat', 'trim', 'mods', 'effects', 'mute', 'solo', 'locked', 'reverse', 'notes', 'part', 'ai'];
   r.layers.forEach((l, i) => {
     const p = `layers[${i}]${l?.id ? ` "${l.id}"` : ''}`;
     if (!isObj(l)) return err(p, 'must be an object.');
@@ -138,6 +141,7 @@ export function validateRecipe(r) {
     group(p, LAYER, Object.fromEntries(Object.entries(l).filter(([k]) => !own.includes(k))));
     const M = METHODS[l.method].params;
     group(`${p}.params`, M, l.params); group(`${p}.env`, ENV, l.env); group(`${p}.repeat`, REPEAT, l.repeat); group(`${p}.trim`, TRIM, l.trim); if (l.trim?.to > 0 && l.trim.to <= (l.trim.from ?? 0)) warn(`${p}.trim`, 'cuts everything away, "to" must be later than "from".'); fxs(`${p}.effects`, l.effects);
+    if (l.ai !== undefined) { if (METHODS[l.method].recorded) group(`${p}.ai`, AI, l.ai); else err(`${p}.ai`, `only a layer with the method "recording" has a prompt.`); }
     if (l.mods !== undefined && !Array.isArray(l.mods)) err(`${p}.mods`, 'must be a list.');
     else (l.mods || []).forEach((m, j) => {
       const q = `${p}.mods[${j}]`, can = ['level', ...Object.keys(M).filter((k) => M[k].auto)]; if (!isObj(m)) return err(q, 'must be an object.');
@@ -169,7 +173,7 @@ export function mutateRecipe(r, amount = 0.15, seed = 1, onlyId = null) {
     return +clamp(x, d.min, d.max).toPrecision(4);
   };
   o.layers.forEach((l) => {
-    if (l.locked || (onlyId && l.id !== onlyId)) return;
+    if (l.locked || (onlyId && l.id !== onlyId) || METHODS[l.method].recorded) return; // a recording is what it is
     const defs = METHODS[l.method].params;
     for (const [k, d] of Object.entries(defs)) if (d.type === 'num' && !(typeof l.params[k] === 'number' && l.params[k] === 0)) l.params[k] = nudge(d, l.params[k]);
     for (const k of ['hold', 'decay']) l.env[k] = nudge({ ...ENV[k], min: ENV[k].min || 0.001 }, l.env[k]);

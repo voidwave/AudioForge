@@ -43,7 +43,7 @@ async function tune(data) {
 }
 function refineLater() { if (feel && !job && !document.activeElement?.closest('#goalList')) drawGoals(); clearTimeout(checkT); checkT = setTimeout(check, 350); }
 async function check() {
-  if (!R) return; const now = JSON.stringify(R); if (checked === now) return; let list; try { list = (await slow.run('problems', { recipe: R })).list; } catch { return; } if (!R || JSON.stringify(R) !== now) return; checked = now;
+  if (!R) return; const now = JSON.stringify(R); if (checked === now) return; let list; try { await giveTapes(R); list = (await slow.run('problems', { recipe: R })).list; } catch { return; } if (!R || JSON.stringify(R) !== now) return; checked = now;
   const fix = (p) => { before = clone(R); edit('', () => { R = AF.fillRecipe(p.recipe); }); showAB(`Fixed: ${p.title.toLowerCase()}.`); auto(); };
   $('issues').replaceChildren(...(list.length ? list.map((p) => h('div', { className: 'issue' }, h('h3', { textContent: p.title }), h('p', { textContent: p.why }), p.recipe ? h('button', { textContent: p.fix, onclick: () => fix(p) }) : null)) : [h('p', { className: 'hint', textContent: 'No common problems found.' })]));
 }
@@ -59,7 +59,7 @@ function drawVersions() {
 }
 async function breed() {
   wake(); $('breed').disabled = true; $('vwork').hidden = false; $('vprog').value = 0; choices = []; chosen = -1; drawVersions(); const at = JSON.stringify(R), name = current;
-  try { const o = await slow.run('variants', { recipe: R, amount: spread, taste }, (p) => { $('vprog').value = p; }); if (name === current && JSON.stringify(R) === at) choices = [{ recipe: JSON.parse(at), sound: o.base, measure: o.now, what: 'As it is now' }, ...o.list.map((v) => ({ ...v, what: difference(v.measure, o.now) }))]; } catch (e) { say(e.message); }
+  try { await giveTapes(R); const o = await slow.run('variants', { recipe: R, amount: spread, taste }, (p) => { $('vprog').value = p; }); if (name === current && JSON.stringify(R) === at) choices = [{ recipe: JSON.parse(at), sound: o.base, measure: o.now, what: 'As it is now' }, ...o.list.map((v) => ({ ...v, what: difference(v.measure, o.now) }))]; } catch (e) { say(e.message); }
   $('breed').disabled = false; $('vwork').hidden = true; drawVersions();
 }
 function chooseVersion(more) {

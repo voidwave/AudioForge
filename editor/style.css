@@ -116,6 +116,23 @@ body[data-mode=layers] main{overflow:hidden auto;display:flex;flex-direction:col
 #devbody.board{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px}.pickers{overflow:auto;display:flex;flex-direction:column;gap:1px}.pickers button{height:28px;flex:none;background:none;padding:0 8px;font-weight:400}.pickers .gap{text-align:left;overflow:hidden;text-overflow:ellipsis}.pickers .num{color:var(--soft)}.pickers .has .gap{font-weight:600}.pickers .has::before{content:"";width:7px;height:7px;border-radius:4px;background:var(--c)}.pickers .on{background:var(--press)}
 .curves{display:flex;flex-direction:column;gap:8px;height:100%}.blank{flex:1;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center}
 
+/* AI sounds: the prompt box, the tries and the recording */
+.prompt{height:auto;min-height:64px;resize:none;padding:8px 10px;font:15px/1.35 Barlow,"Segoe UI",system-ui,sans-serif}
+.card.ai{width:600px}.card.ai .cb{justify-content:flex-start;gap:8px}.aim{flex:1;min-height:0;display:flex;align-items:stretch;gap:12px}
+.said{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.said p{flex:1 1 100%;font-size:13px;line-height:1.3}.said .bad{flex:1 1 240px}.said button{flex:none;height:24px;padding:0 8px;font-size:13px}
+.aiw{flex:1;display:flex;flex-direction:column;gap:6px}.aiw .prompt{flex:1}.aiw input{width:100%;flex:none}
+.ais{width:236px;flex:none;display:flex;flex-direction:column;justify-content:center;gap:8px}.ais .knobs{grid-template-columns:62px 62px minmax(0,1fr);justify-content:stretch}.ais .kb{width:62px}.ais .pick,.ais .pick select{width:100%}
+.foot{display:grid;gap:6px}.foot p{font-size:13px;line-height:1.3}.foot .said{order:3}.foot .row.first{order:-1}.foot progress{order:-2}.foot .go{flex:1 0 100%;height:36px;font-size:15px}
+.ch .link{padding:0 8px;font-weight:500;color:#cfd6da}.ch .link:hover{background:#434a51}
+.card.triesc{width:270px}.card.triesc .cb{justify-content:flex-start;padding:8px}
+.tries{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px;overflow:auto;scrollbar-width:thin}
+.try{flex:none;display:flex;gap:4px;align-items:center}.try .sq{width:30px;height:38px}.try .more{height:38px}
+.pic{flex:1;height:38px;padding:0;position:relative;background:var(--well);overflow:hidden;justify-content:flex-start}.pic:hover:not(:disabled){background:var(--well);box-shadow:inset 0 0 0 1px #89939b}.pic canvas{position:absolute;inset:0;width:100%;height:100%}
+.pic span{position:relative;align-self:flex-start;margin:2px;padding:0 5px;border-radius:3px;background:#0f1113cc;color:#cfd6da;font-size:12px}.try.on .pic{box-shadow:inset 0 0 0 2px var(--c)}.try.on .pic span{color:#fff}
+.card.tape{width:340px}.card.tape .row{gap:12px}.card.tape .stack{gap:6px}.card.tape .stack button{height:28px}
+.how{padding:2px 10px 6px;font-size:13px;user-select:text}#pop.mid{width:440px}.mid .line input[type=number]{width:130px}.lab2{flex:0 0 190px}
+#newAi .prompt{height:76px}#newIdeas{max-width:150px}#dAi .foot{background:var(--well);border-radius:6px;padding:10px 12px}#dAi .foot .go{flex:none}
+
 @media(max-height:760px) and (min-width:761px){:root{--tall:47px}.cb{padding:7px 10px}.nm{font-size:14px}.nm small{font-size:12.5px}.t{height:20px}.fader{height:21px}.fader .slot{top:7px}.fader b{top:3px;height:14px}.meter.up{height:36px}}
 @media(max-width:1180px){.lufs span,#take span,.scale{display:none}.lufs{width:48px}.out{flex-basis:140px}.zoom{font-size:0;gap:0}.zoom input{width:90px}}
 @media(max-width:1000px){.work,.view{grid-template-columns:minmax(0,1fr)}.bars{display:none}.read dl{grid-template-columns:repeat(4,auto)}#snapText{display:none}.screen canvas{height:190px}}
@@ -138,4 +155,5 @@ main{margin-top:10px}.view{padding:0 12px;gap:8px}.screen canvas{height:130px}.r
 .card{min-width:0;border-color:#30353a}.card.eq{width:auto}.ch{height:44px;padding-left:12px;font-size:16px}.ch select,.ch .title{height:44px}.power,.more{width:44px;height:44px}.band{width:44px;height:44px}.bands{flex-wrap:wrap}.add{flex-direction:row;height:48px;flex:none}.tg{height:44px;font-size:15px}.nb{font-size:16px;padding:8px 0}
 #dev.desks{flex:1 1 var(--pdev,440px)}.strip .kb{gap:2px}.strip .kb .val{font-size:13px}.strip .dial{width:32px;height:32px}.knobs .graph{height:84px;width:100%;justify-self:stretch;margin:0 4px;width:auto}.strip{width:78px}.strip .t{width:32px;height:32px}.ms{height:32px}.strip .nm{height:36px}.db{height:28px;font-size:15px}
 .pocket .blank{padding:22px 12px;text-align:center}
+.flat.ai{gap:10px}.flat.ai .prompt{min-height:98px;font-size:16px}.flat.ai input{width:100%}.pocket .tries{overflow:visible}.try .sq,.try .more{width:44px;height:44px}.pic{height:44px}.foot p{font-size:15px}.foot .go{height:48px;font-size:17px}.lab2{flex-basis:130px}#pop.mid{width:auto}
 }

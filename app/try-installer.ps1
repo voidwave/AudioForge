@@ -3,12 +3,12 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot; $setup = (Get-ChildItem "$root/dist/AudioForge-Setup-*.exe")[0].FullName; $home2 = "$env:LOCALAPPDATA\Programs\AudioForge"; $sounds = "$([Environment]::GetFolderPath('MyDocuments'))\AudioForge"; $pictures = "$root/dist/pictures"
 New-Item -ItemType Directory -Force $pictures | Out-Null
 function Say($t) { Write-Host "::notice title=Installer::$t" }
-function Must($ok, $t) { if (-not $ok) { throw $t } }
+function Must($ok, $t) { if (-not $ok) { Write-Host "::error title=Installer::$t"; throw $t } }
 function Picture($name) {
   Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   try { [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $m.Save("$pictures/$name.png") } catch { Say "No picture: $_" }
 }
-function Await($what, $test) { for ($i = 0; $i -lt 240; $i++) { if (& $test) { return }; Start-Sleep -Milliseconds 500 }; Picture 'stuck'; throw "Waited too long for $what" }
+function Await($what, $test) { for ($i = 0; $i -lt 240; $i++) { if (& $test) { return }; Start-Sleep -Milliseconds 500 }; Picture 'stuck'; Write-Host "::error title=Installer::Waited too long for $what"; throw "Waited too long for $what" }
 function Press($p, $keys) { (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait($keys) }
 function Setup($what) { $t = Get-Date; $p = Start-Process $setup '/S' -PassThru -Wait; Must ($p.ExitCode -eq 0) "$what ended with $($p.ExitCode)"; Must (Test-Path "$home2\AudioForge.exe") "$what left no program"; Say "$what took $([int]((Get-Date) - $t).TotalSeconds) s" }
 
@@ -32,8 +32,10 @@ Setup 'Updating while the app is open'
 $before = (Get-ChildItem $sounds -Filter *.json).Count; Must ($before -ge 21) 'The sounds are gone after the update'
 node "$root/app/smoke.js" $home2 --real; Must ($LASTEXITCODE -eq 0) 'The smoke test failed after the update'
 
+$moss = "$env:LOCALAPPDATA\AudioForge\AI"; Must (Test-Path "$moss\models\tiny.gguf") 'The stand-in for MOSS is not where the app keeps MOSS'
 Copy-Item "$home2\Uninstall AudioForge.exe" "$env:RUNNER_TEMP\u.exe"; Set-Content "$home2\mine.txt" 'a file of the person'
 $p = Start-Process "$env:RUNNER_TEMP\u.exe" "/S _?=$home2" -PassThru -Wait; Must ($p.ExitCode -eq 0) "Removing ended with $($p.ExitCode)"
 $left = (Get-ChildItem $home2 -Recurse -File).Name -join ', '; Must ($left -eq 'mine.txt') "Left behind: $left"
 Must (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\AudioForge.lnk")) 'The Start menu entry is still there'; Must (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AudioForge')) 'It is still listed under Apps'
-Must ((Get-ChildItem $sounds -Filter *.json).Count -eq $before) 'Removing the app touched the sounds'; Say 'Removing took out every installed file and left the sounds and a foreign file alone'
+Must ((Get-ChildItem $sounds -Filter *.json).Count -eq $before) 'Removing the app touched the sounds'; Must (-not (Test-Path $moss)) "Removing the app left MOSS behind: $((Get-ChildItem $moss -Recurse -File -ErrorAction SilentlyContinue).Name -join ', ')"
+Must ((Get-ChildItem "$sounds\.audioforge\media" -Filter *.wav).Count -ge 2) 'Removing the app took the sounds that MOSS made'; Say 'Removing took out every installed file and MOSS, and left the sounds, what MOSS made and a foreign file alone'
