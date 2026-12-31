@@ -1,0 +1,16 @@
+{
+  "name": "audioforge-app",
+  "private": true,
+  "description": "What it takes to run and package the desktop app. The tool itself needs none of this.",
+  "type": "module",
+  "scripts": {
+    "start": "electron ..",
+    "extension": "node build.js extension",
+    "windows": "node build.js windows",
+    "smoke": "node smoke.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "resedit": "3.1.1"
+  }
+}

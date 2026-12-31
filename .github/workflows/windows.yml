@@ -1,0 +1,65 @@
+# Builds the Windows installer on Windows, installs it there, and tries the app and Claude's tools. A tag such as v0.3.0 also puts it on the Releases page.
+name: Windows app
+on:
+  pull_request:
+    paths: ['app/**', 'editor/**', 'examples/**', 'mcp/**', 'skills/**', 'src/**', 'package.json', '.github/workflows/windows.yml']
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test the engine, the tools and the editor
+        run: npm test
+      - name: Get Electron
+        run: npm ci
+        working-directory: app
+      - name: Get NSIS if it is missing
+        shell: pwsh
+        run: if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
+      - name: Build the installer
+        run: npm run windows
+        working-directory: app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AudioForge for Windows
+          path: |
+            dist/AudioForge-Setup-*.exe
+            dist/AudioForge.mcpb
+          retention-days: 14
+      - name: Install it, try it, install it again over itself, and remove it
+        shell: pwsh
+        run: ./app/try-installer.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Pictures
+          path: dist/pictures
+          retention-days: 14
+          if-no-files-found: ignore
+  release:
+    needs: installer
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Put the installer on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name "AudioForge for Windows" --dir files
+          gh release create "$GITHUB_REF_NAME" files/* --title "AudioForge ${GITHUB_REF_NAME#v}" --notes "Run the Setup file. In the app, press Claude at the top right to let Claude make sounds in it."

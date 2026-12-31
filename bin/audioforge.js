@@ -3,6 +3,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSy
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as AF from '../src/index.js';
+import { change, checkBlocks } from '../src/edit.js';
+import { describeBlock, describeSettings, listBlocks, listPresets, listMethods, listEffects, reportText, settingsOf, SHARED } from '../src/describe.js';
 
 const HELP = `AudioForge: layered sound effects from text recipes
 
@@ -61,22 +63,11 @@ function sound(file) {
 }
 const value = (x) => { const t = x.trim(); if (/^-?\.?\d/.test(t) && Number.isFinite(Number(t))) return Number(t); try { return JSON.parse(t); } catch { return t; } };
 const pairs = (list) => list.map((x) => { const i = x.indexOf('='); if (i < 1) fail(`Write name=value, not "${x}".`); return [x.slice(0, i).trim(), value(x.slice(i + 1))]; });
-function blocks(texts) { // "impact material=hollow wood size=0.8"
-  const parts = texts.map((t) => { const m = t.trim().match(/^(\w+)\s*(.*)$/); if (!m || !Object.hasOwn(AF.PARTS, m[1])) fail(`Unknown block in "${t}". Known: ${Object.keys(AF.PARTS).join(', ')}`); return { kind: m[1], ...Object.fromEntries(pairs([...m[2].matchAll(/(\w+)=("[^"]*"|\S+(?: (?!\w+=)\S+)*)/g)].map((x) => x[0]))) }; });
-  const bad = AF.validateRecipe({ layers: [AF.createLayer('osc', 'x')], parts: parts.map((p, i) => ({ id: `block${i + 1}`, ...p })) }); if (bad.errors.length) fail(bad.errors.join('\n')); return parts;
-}
+const attempt = (fn) => { try { return fn(); } catch (e) { return fail(e.message); } };
+/** Reads "impact material=hollow wood size=0.8". */
+const blocks = (texts) => attempt(() => checkBlocks(texts.map((t) => { const [, kind, rest] = t.trim().match(/^(\w*)\s*(.*)$/s); return { kind, ...Object.fromEntries(pairs([...rest.matchAll(/(\w+)=("[^"]*"|\S+(?: (?!\w+=)\S+)*)/g)].map((x) => x[0]))) }; })));
 const store = (file, r, name) => { const out = o.out || file; if (!check(out, r)) process.exit(1); write(out, AF.recipeToText(name ? { ...r, name } : r)); console.log(`Saved ${out}`); };
-const pct = (b) => Object.entries(b).map(([k, v]) => `${k} ${v}%`).join('  ');
-function print(a) {
-  if (o.json) return console.log(JSON.stringify(a, null, 2));
-  console.log(`  length ${a.duration}s   peak ${a.peakDb} dB   loudness ${a.loudnessLUFS} LUFS   peak at ${a.timeToPeak}s   -20 dB by ${a.fadesBelow20dB}s   -40 dB by ${a.fadesBelow40dB}s`);
-  console.log(`  brightness ${a.brightnessHz} Hz   strongest ${a.dominantHz} Hz   noisiness ${a.noisiness} (0 tone, 1 noise)   stereo correlation ${a.stereoCorrelation}`);
-  console.log(`  energy  ${pct(a.bandPercent)}`);
-  console.log('  time      peak dB   brightness   strongest'); a.overTime.forEach((t) => console.log(`  ${`${t.from}s`.padEnd(9)} ${String(t.peakDb).padEnd(9)} ${`${t.brightnessHz} Hz`.padEnd(12)} ${t.dominantHz} Hz`));
-  if (a.layers) { console.log('  layer               start    loudness vs mix   brightness   strongest'); a.layers.forEach((l) => console.log(`  ${l.id.padEnd(19)} ${`${l.start}s`.padEnd(8)} ${`${l.relativeLoudness} dB`.padEnd(17)} ${`${l.brightnessHz} Hz`.padEnd(12)} ${l.dominantHz} Hz`)); }
-  a.notes.forEach((n) => console.log(`  note: ${n}`));
-  a.problems?.forEach((p) => console.log(`  problem: ${p.title}. ${p.why}${p.fix ? ` Fix: ${p.fix.toLowerCase()}.` : ''}`)); if (a.problems?.some((p) => p.fix)) console.log('  "problems <file> --fix" makes these fixes.');
-}
+const print = (a) => { if (o.json) return console.log(JSON.stringify(a, null, 2)); console.log(reportText(a)); if (a.problems?.some((p) => p.fix)) console.log('  "problems <file> --fix" makes these fixes.'); };
 async function image(file, s) { const { soundImage } = await import('../src/png.js'); write(file, soundImage(s)); console.log(`  image ${file}`); }
 
 async function renderFile(file, outPath, quiet) {
@@ -88,33 +79,20 @@ async function renderFile(file, outPath, quiet) {
   const s = AF.render(r, { sampleRate: rate, cache }); write(wav, AF.encodeWav(s, enc));
   s.warnings.filter((w) => !AF.validateRecipe(r).warnings.includes(w)).forEach((w) => console.error(`warning  ${file}  ${w}`));
   const a = quiet ? AF.analyze({ ...s, layers: [] }) : AF.analyze(s);
-  if (quiet) console.log(`${wav.padEnd(38)} ${`${a.duration}s`.padEnd(8)} ${`${a.loudnessLUFS} LUFS`.padEnd(12)} ${a.notes.join(' ')}`); else { if (!o.json) console.log(wav); print(o.only ? a : { ...a, notes: [], problems: AF.findProblems(r, s).map(({ id, title, why, fix }) => ({ id, title, why, fix })) }); }
+  if (quiet) console.log(`${wav.padEnd(38)} ${`${a.duration}s`.padEnd(8)} ${`${a.loudnessLUFS} LUFS`.padEnd(12)} ${a.notes.join(' ')}`); else { if (!o.json) console.log(wav); print(o.only ? a : { ...a, notes: [], problems: AF.findProblems(r, s).map(({ recipe, ...p }) => p) }); }
   for (let v = 1; v <= takes; v++) { const f = `${base}_${String(v).padStart(2, '0')}.wav`; write(f, AF.encodeWav(AF.render(r, { variation: v, sampleRate: rate, cache }), enc)); if (!quiet && !o.json) console.log(f); }
   if (o.layers) for (const l of s.layers) { const f = `${base}_layers/${l.id.replace(/[^\w.-]+/g, '_')}.wav`; write(f, AF.encodeWav({ ...l.stem(), sampleRate: s.sampleRate, loop: s.loop }, enc)); if (!quiet && !o.json) console.log(f); }
   if (o.image) await image(`${base}.png`, s);
   return true;
 }
 
-function describe(name) {
-  const M = AF.METHODS[name], E = AF.EFFECTS[name], groups = { perform: AF.PERFORM, space: AF.SPACE, env: AF.ENV, repeat: AF.REPEAT, trim: AF.TRIM, layer: AF.LAYER, mods: AF.MOD, variation: AF.VARIATION, master: AF.MASTER };
-  const D = M?.params || E?.params || groups[name]; if (!D) fail(`Unknown "${name}". Methods: ${Object.keys(AF.METHODS).join(', ')}. Effects: ${Object.keys(AF.EFFECTS).join(', ')}. Also: ${Object.keys(groups).join(', ')}.`);
-  if (o.json) return console.log(JSON.stringify(M || E || D, null, 2));
-  console.log(`${name}${M || E ? `: ${(M || E).help}` : ''}\n`);
-  if (M) console.log(`  default env: ${JSON.stringify(M.env)}\n`);
-  for (const [k, d] of Object.entries(D)) {
-    const range = d.type === 'enum' ? d.options.join(' | ') : d.type === 'bool' ? 'true | false' : d.type === 'list' ? `[[${d.cols.join(', ')}], ...]` : d.type === 'layer' ? 'layer id' : `${d.min} to ${d.max}${d.unit ? ` ${d.unit}` : ''}`;
-    const when = d.when ? ` (only for ${Object.entries(d.when).map(([a, b]) => `${a}: ${b.join('/')}`).join(', ')})` : '';
-    console.log(`  ${k.padEnd(13)} ${range.padEnd(30)} default ${JSON.stringify(d.def).padEnd(10)} ${d.auto ? '[curve] ' : ''}${d.help}${when}`);
-  }
-}
-
 const recipesIn = (dir) => { if (!existsSync(dir) || !statSync(dir).isDirectory()) fail(`No folder ${dir}`); return readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => join(dir, f)); };
 
 if (!cmd || o.help || cmd === 'help') console.log(HELP);
 else if (cmd === 'methods') {
-  if (files[0]) describe(files[0]);
-  else if (o.json) console.log(JSON.stringify({ methods: AF.METHODS, effects: AF.EFFECTS, env: AF.ENV, repeat: AF.REPEAT, trim: AF.TRIM, layer: AF.LAYER, mods: AF.MOD, variation: AF.VARIATION, master: AF.MASTER, perform: AF.PERFORM, space: AF.SPACE }, null, 2));
-  else { console.log('Methods'); for (const [k, m] of Object.entries(AF.METHODS)) console.log(`  ${k.padEnd(11)} ${m.help}`); console.log('\nEffects'); for (const [k, m] of Object.entries(AF.EFFECTS)) console.log(`  ${k.padEnd(11)} ${m.help}`); console.log('\nSettings of one: audioforge methods <name>. Also: env, repeat, trim, layer, mods, variation, master, perform, space.'); }
+  const n = files[0]; if (n && !settingsOf(n)) fail(`Unknown "${n}". Methods: ${Object.keys(AF.METHODS).join(', ')}. Effects: ${Object.keys(AF.EFFECTS).join(', ')}. Also: ${Object.keys(SHARED).join(', ')}.`);
+  if (o.json) console.log(JSON.stringify(n ? AF.METHODS[n] || AF.EFFECTS[n] || SHARED[n] : { methods: AF.METHODS, effects: AF.EFFECTS, ...SHARED }, null, 2));
+  else console.log(n ? describeSettings(n) : `Methods\n${listMethods()}\n\nEffects\n${listEffects()}\n\nSettings of one: audioforge methods <name>. Also: ${Object.keys(SHARED).join(', ')}.`);
 } else if (cmd === 'new') {
   const f = need(0, 'file name'); if (existsSync(f)) fail(`${f} already exists.`);
   const r = AF.createRecipe(stem(f)), list = files.length > 1 ? files.slice(1) : ['osc'], seen = {};
@@ -133,8 +111,8 @@ else if (cmd === 'mutate') {
   for (let i = 0; i < n; i++) { const m = AF.mutateRecipe(r, am, s0 + i), p = join(o.out || dirname(f), `${stem(f)}_m${i + 1}.json`); if (existsSync(p)) fail(`${p} already exists.`); m.name = `${r.name ?? stem(f)}_m${i + 1}`; write(p, AF.recipeToText(m)); console.log(p); }
 } else if (cmd === 'serve') { const { serve } = await import('../src/server.js'); serve(resolve(files[0] || '.'), number('port', 4777, 0, 65535)); }
 else if (cmd === 'events') {
-  if (files[0]) { const P = AF.PARTS[files[0]]; if (!P) fail(`Unknown block "${files[0]}". Known: ${Object.keys(AF.PARTS).join(', ')}`); if (o.json) console.log(JSON.stringify(P, null, 2)); else { console.log(`${files[0]}: ${P.help}\n`); for (const [k, d] of Object.entries(P.params)) console.log(`  ${k.padEnd(11)} ${(d.options ? d.options.join(' | ') : `${d.min} to ${d.max}${d.unit ? ` ${d.unit}` : ''}${d.words ? ` (${d.words.join(', ')})` : ''}`)}\n${' '.repeat(14)}default ${d.def}. ${d.help}`); } }
-  else { console.log('Building blocks'); for (const [k, p] of Object.entries(AF.PARTS)) console.log(`  ${k.padEnd(11)} ${p.help}`); console.log('\nPresets'); for (const [k, p] of Object.entries(AF.EVENT_PRESETS)) console.log(`  ${k.padEnd(12)} ${p.label}: ${p.parts.map((x) => x.kind).join(' + ')}`); }
+  const n = files[0]; if (n && !describeBlock(n)) fail(`Unknown block "${n}". Known: ${Object.keys(AF.PARTS).join(', ')}`);
+  console.log(n ? (o.json ? JSON.stringify(AF.PARTS[n], null, 2) : describeBlock(n)) : `Building blocks\n${listBlocks()}\n\nPresets\n${listPresets()}`);
 } else if (cmd === 'make') {
   const f = need(0, 'file name'); if (existsSync(f)) fail(`${f} already exists. Use set to change it.`); let r; const extra = {};
   try {
@@ -143,19 +121,8 @@ else if (cmd === 'events') {
   } catch (e) { fail(e.message); }
   store(f, r);
 } else if (cmd === 'set') {
-  const f = need(0, 'recipe'), r0 = load(f); if (!check(f, r0)) process.exit(1); let r = AF.fillRecipe(r0); let parts = r.parts.map((p) => ({ ...p })); const master = {}; if (!o.part && !o.remove) need(1, 'name=value');
-  for (const [k, v] of pairs(files.slice(1))) {
-    const [a, ...rest] = k.split('.'), p = parts.find((x) => x.id === a), b = rest.join('.');
-    if (p && rest.length === 1) { if (!(b in AF.PARTS[p.kind].params)) fail(`"${a}" has no control "${b}". Known: ${Object.keys(AF.PARTS[p.kind].params).join(', ')}`); p[b] = v; }
-    else if (a === 'master' && rest.length === 1 && b !== 'effects') master[b] = v;
-    else if (['perform', 'space', 'variation'].includes(a) && rest.length === 1) r[a][b] = v;
-    else if (['seed', 'description', 'name'].includes(k)) r[k] = v;
-    else if (r.layers.some((l) => l.id === a)) { const l = r.layers.find((x) => x.id === a); if (l.locked) fail(`Layer "${a}" is locked.`); let t = l; for (const x of rest.slice(0, -1)) { t = t[x]; if (t === null || typeof t !== 'object') fail(`"${k}" does not exist.`); } if (!rest.length || !(rest.at(-1) in t) && !['mute', 'solo', 'reverse', 'notes'].includes(b)) fail(`"${k}" does not exist.`); t[rest.at(-1)] = v; }
-    else fail(`Nothing called "${a}". Blocks: ${parts.map((x) => x.id).join(', ') || 'none'}. Layers: ${r.layers.map((l) => l.id).join(', ')}. Also: perform, space, master, variation, seed.`);
-  }
-  for (const id of (o.remove || '').split(',').map((x) => x.trim()).filter(Boolean)) { if (!parts.some((x) => x.id === id)) fail(`No block "${id}". Blocks: ${parts.map((x) => x.id).join(', ') || 'none'}.`); parts = parts.filter((x) => x.id !== id); }
-  for (const p of blocks(o.part || [])) { let id = p.id || p.kind, n = 2; while (parts.some((x) => x.id === id)) id = `${p.id || p.kind}${n++}`; parts.push({ ...AF.createPart(p.kind, id), ...p, id }); }
-  if (!check(f, { ...r, parts, master: { ...r.master, ...master } })) process.exit(1); store(f, AF.rebuild(r, parts, master));
+  const f = need(0, 'recipe'), r = load(f); if (!check(f, r)) process.exit(1); if (!o.part && !o.remove) need(1, 'name=value');
+  store(f, attempt(() => change(r, { set: Object.fromEntries(pairs(files.slice(1))), blocks: blocks(o.part || []), remove: (o.remove || '').split(',').map((x) => x.trim()).filter(Boolean) })).recipe);
 } else if (cmd === 'tune') {
   const f = need(0, 'recipe'), r = load(f); if (!check(f, r)) process.exit(1); const now = AF.measure(AF.render(r)); let g; try { g = { ...AF.wordGoals(files.slice(1), now), ...Object.fromEntries(pairs(o.goal || [])) }; } catch (e) { fail(e.message); }
   const show = (m) => Object.entries(m).map(([k, v]) => `${k} ${+Number(v).toPrecision(3)}`).join('   '); if (!Object.keys(g).length) { console.log(`  now   ${show(now)}\n  Words: ${Object.keys(AF.WORDS).join(', ')}. Goals: ${Object.keys(now).join(', ')}.`); }

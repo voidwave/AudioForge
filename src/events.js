@@ -2,7 +2,7 @@
 // Layers are always written into the recipe, so everything stays editable. When a control moves later,
 // rebuild() works out what it would have generated before and after, and keeps anything changed by hand.
 import { PARTS, SUSTAINED } from './schema.js';
-import { createLayer, createPart, createRecipe, createEffect, fillRecipe } from './recipe.js';
+import { createLayer, createPart, createRecipe, createEffect, fillRecipe, validateRecipe } from './recipe.js';
 import { clamp } from './dsp.js';
 
 const mixv = (a, b, t) => a + (b - a) * t;                      // linear blend
@@ -171,6 +171,11 @@ export function makeEvent(name, parts, { description = '', space, perform, maste
   const used = {}, list = parts.map((p) => { const id = p.id || (used[p.kind] = (used[p.kind] || 0) + 1, used[p.kind] > 1 ? `${p.kind}${used[p.kind]}` : p.kind); return within({ ...createPart(p.kind, id), ...p, id }); });
   const r = fillRecipe({ ...createRecipe(name), description, parts: list, space, perform: { natural: 0.35, ...perform }, master, variation });
   return { ...r, layers: tidy(buildParts(r.parts, loopOf(r))) };
+}
+/** A recipe from text, such as the answer of an AI: with or without a code fence, and with layers or only the blocks they come from. Throws with what is wrong. */
+export function readRecipe(text) {
+  const r = JSON.parse(text.replace(/^\s*```\w*\n|```\s*$/g, '')), only = !r?.layers?.length && r?.parts?.length > 0, c = validateRecipe(only ? { ...r, layers: [] } : r); if (c.errors.length) throw new Error(c.errors.slice(0, 6).join('\n'));
+  const o = { ...createRecipe(), ...r }; if (!only) return fillRecipe(o); const { parts, layers, perform } = makeEvent(o.name, r.parts, r); return fillRecipe({ ...o, parts, layers, perform }); // in the usual order
 }
 
 const VARIES = ['surface', 'material', 'liquid'], variesBy = (p) => VARIES.find((k) => k in PARTS[p.kind].params);

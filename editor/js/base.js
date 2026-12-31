@@ -16,7 +16,7 @@ function h(tag, props = {}, ...kids) {
     else if (k in e && k !== 'list') e[k] = v;
     else e.setAttribute(k, v);
   }
-  e.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  e.append(...kids.flat(2).filter((x) => x !== null && x !== undefined && x !== false));
   return e;
 }
 const SVG = 'http://www.w3.org/2000/svg';
@@ -59,7 +59,8 @@ const fromU = (d, u) => { const x = clamp(u, 0, 1); if (d.fader) return +(d.min 
 
 // ---------- messages
 let msgT;
-const say = (t) => { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { $('msg').hidden = true; }, 3500); };
+/** Shows a short message. actions: [text, what it does], as buttons that stay a little longer. One that offers Undo goes away with the next edit. */
+const say = (t, ...actions) => { $('msg').dataset.undo = actions.some(([a]) => a === 'Undo'); $('msg').replaceChildren(t, ...actions.map(([label2, fn]) => h('button', { textContent: label2, onclick: () => { $('msg').hidden = true; fn(); } }))); $('msg').hidden = false; clearTimeout(msgT); msgT = setTimeout(() => { $('msg').hidden = true; }, actions.length ? 9000 : 3500); };
 /** The small label that follows a drag. x and y are where the pointer is. */
 function tip(text, x, y) {
   const e = $('tip'); if (text === null) { e.hidden = true; return; }
